@@ -20,7 +20,7 @@
 
 ## 目录
 
-[这是什么](#这是什么) · [特性](#特性) · [安装](#安装) · [快速开始](#快速开始) · [调用契约](#调用契约) · [工作流](#工作流) · [工作原理](#工作原理) · [命令参考](#命令参考) · [目录与产物](#目录与产物) · [配置与扩展](#配置与扩展) · [仓库结构](#仓库结构) · [开发与测试](#开发与测试) · [参与贡献](#参与贡献) · [许可证](#许可证)
+[这是什么](#这是什么) · [特性](#特性) · [安装](#安装) · [快速开始](#快速开始) · [调用契约](#调用契约) · [工作流](#工作流) · [工作原理](#工作原理) · [命令参考](#命令参考) · [Lark IM 桥接](#lark-im-桥接) · [目录与产物](#目录与产物) · [配置与扩展](#配置与扩展) · [仓库结构](#仓库结构) · [开发与测试](#开发与测试) · [参与贡献](#参与贡献) · [许可证](#许可证)
 
 ## 这是什么
 
@@ -190,8 +190,67 @@ skill 运行在宿主代理中，不是独立的开发代理。核心概念：
 | `status` / `resume` | 查看当前位置与可用命令 / 恢复运行 |
 | `list tasks` / `list workflows` | 列出任务与相位 / 预设与阶段链 |
 | `deps check` | 枚举任务依赖并本机检查 |
+| `im listen` | Lark IM 桥接监听：轮询配置 chat，`@ddo-bot /ddo-code-flow <需求>` 触发创建/恢复 run（见 [Lark IM 桥接](#lark-im-桥接)） |
 
 命令 stdout 通常为 JSON，`exec` 为裸文本指令；退出码 0 成功、1 失败或被拦截、2 用法错误。
+
+## Lark IM 桥接
+
+本地闭环的 Lark 飞书入口（[issue #89](https://github.com/Djhhhhhh/Ddo-Code-Flow/issues/89)）：本地启动 `im listen` 轮询配置的 Lark chat，在群里发 `@ddo-bot /ddo-code-flow <需求一句话>` 即可触发一条流水 run；重复触发只恢复既有运行，不创建第二条。**完全本地运行**——无公网 webhook、无云端部署组件，唯一外部交互是出站调用 Lark 开放平台 API。
+
+**配置**（唯一凭证存放处，不使用环境变量）：`<DDO_HOME>/im/config.json`，listener 只读：
+
+```json
+{
+  "version": 1,
+  "projectWhitelist": ["~/work_area"],
+  "lark": {
+    "appId": "cli_xxx",
+    "appSecret": "<app secret>",
+    "botName": "ddo-bot",
+    "ackEmoji": "Get",
+    "chatIds": ["oc_xxx"],
+    "defaults": { "workflow": "basic", "type": "feat", "intervalMs": 5000 }
+  }
+}
+```
+
+- 建议对该文件设置 `chmod 600`；`<DDO_HOME>` 材料目录的本地权限由用户负责。
+- 应用需在飞书开放平台开启**机器人能力**，具备消息读取（`im:message` 系列）与发送权限，且机器人已加入目标群。
+- 参数优先级：CLI flag > config > 内置缺省（如 `--chat-id` 缺省取 `lark.chatIds`）。
+- `botName` 与机器人在群里的显示名做**归一化匹配**（忽略大小写/空格/连字符，如 `ddo-bot` 可命中 `Ddo Bot`）；触发消息收到后机器人会先打一个「GET」表情确认（`ackEmoji`，缺省 `Get`）再进入处理。
+
+**启动与停止**：
+
+```bash
+node tools/cli.js im listen --project /path/to/project        # 常驻轮询（stdout 输出启动 JSON，事件走 stderr）
+node tools/cli.js im listen --project /path/to/project --once # 单轮预检：token/拉取验证后输出 summary 退出
+```
+
+`Ctrl+C`（SIGINT/SIGTERM）干净收口：状态落盘、锁释放。同一项目至多一个 listener（第二个进程 exit 1）。
+
+**交互协议**（消息须 @ 机器人，收到先打 👍 表情确认）：
+
+| 你发送 | 行为 |
+|---|---|
+| `@Ddo Bot /ddo-code-flow <需求一句话>` | **触发流水**：创建一条 run（命令匹配忽略大小写/全角斜杠；空需求回用法） |
+| `@Ddo Bot <任意问题>`（无命令） | **问答模式**：只回复、不执行流水——有运行中 IM 流水时转交宿主经 IM 回答，否则回用法 |
+| `@Ddo Bot 通过` / `同意` | **决议**：先对当前阶段产物 `validate`（未过不推进），再经 `next --decision 同意` 推进并回复新位置 |
+| `@Ddo Bot 提问：<内容>` / `修改：<反馈>` | **决议**：经 `gate interact` 记录，宿主处理后经 IM 回复 |
+| `@Ddo Bot 驳回` 等 | 回滚/归档等复杂语义不经 IM，提示到宿主会话操作 |
+
+- 重复发起需求只恢复既有 **IM 流水**（binding 存活即复用），不建第二条；与手工启动的 run 相互隔离、互不阻塞，同一项目可并行。
+- 阶段推进**只在收到显式决议关键词时发生**，无隐式推进。
+- listener 只服务**路径白名单**内的项目（`--project` 须位于白名单目录内），白名单缺省 `~/work_area`，在 config 的 `projectWhitelist` 配置。
+
+**mailbox 与宿主边界**：listener 只做 Lark↔本地文件传输，不代跑流水主体。宿主 agent 按既有 `exec`/`validate`/`next` 推进，通过 run 级文件交换 IM 输入输出：
+
+| 文件 | 方向 | 契约 |
+|---|---|---|
+| `<runDir>/im/inbox.jsonl` | listener → 宿主 | IM 触发/追加输入/提问（kind=question）；按 `id`（=消息 ID）单调消费，已消费不重复处理 |
+| `<runDir>/im/outbox.jsonl` | 宿主 → listener | 追加 `{id, phase?, kind, text, createdAt, status:"pending"}`；listener 回复 Lark 后回写 `sent`/`failed` |
+
+listener 级材料（消息、游标、binding、待回复 outbox）在 `<DDO_HOME>/im/lark/<project-key>/`。「通过」决议与宿主走同一 validate→next 纪律，不绕过校验。
 
 ## 目录与产物
 
@@ -200,7 +259,7 @@ skill 运行在宿主代理中，不是独立的开发代理。核心概念：
 | skillRoot | 任务、预设和 CLI；运行期只读 |
 | projectRoot | 本次运行的项目位置（worktree 时为该工作树） |
 | runDir | `.state.json` 与流程文档产物的统一存放位置 |
-| DDO_HOME | 全局运行索引、临时材料和历史归档（默认 `~/.ddo`） |
+| DDO_HOME | 全局运行索引、临时材料和历史归档（默认 `~/.ddo`）；IM 配置与监听材料在 `<DDO_HOME>/im/` |
 
 - **正常模式**：运行材料位于 `<projectRoot>/.ddo/runs/<type>/<dirName>/`，随项目版控。
 - **临时模式**：位于 `<DDO_HOME>/tmp/<type>/<runId>/`，`run finish` 后删除。

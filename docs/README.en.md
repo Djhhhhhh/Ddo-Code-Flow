@@ -20,7 +20,7 @@
 
 ## Contents
 
-[What it is](#what-it-is) · [Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [Invocation contract](#invocation-contract) · [Workflows](#workflows) · [How it works](#how-it-works) · [Command reference](#command-reference) · [Directories and artifacts](#directories-and-artifacts) · [Configuration and extension](#configuration-and-extension) · [Repository layout](#repository-layout) · [Development and testing](#development-and-testing) · [Contributing](#contributing) · [License](#license)
+[What it is](#what-it-is) · [Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [Invocation contract](#invocation-contract) · [Workflows](#workflows) · [How it works](#how-it-works) · [Command reference](#command-reference) · [Lark IM bridge](#lark-im-bridge) · [Directories and artifacts](#directories-and-artifacts) · [Configuration and extension](#configuration-and-extension) · [Repository layout](#repository-layout) · [Development and testing](#development-and-testing) · [Contributing](#contributing) · [License](#license)
 
 ## What it is
 
@@ -190,8 +190,67 @@ Agents always call `node "<skillRoot>/tools/cli.js" <command>` with an absolute 
 | `status` / `resume` | Shows current position and available commands / resumes a run |
 | `list tasks` / `list workflows` | Lists tasks with phases / presets with stage chains |
 | `deps check` | Enumerates task dependencies and checks them locally |
+| `im listen` | Lark IM bridge listener: polls configured chats; `@ddo-bot /ddo-code-flow <demand>` triggers/recovers a run (see [Lark IM bridge](#lark-im-bridge)) |
 
 Command stdout is JSON in general (`exec` outputs plain text); exit codes: 0 success, 1 failure or interception, 2 usage error.
+
+## Lark IM bridge
+
+A fully local Lark (Feishu) entry point ([issue #89](https://github.com/Djhhhhhh/Ddo-Code-Flow/issues/89)): start `im listen` locally and it polls the configured Lark chats. Sending `@ddo-bot /ddo-code-flow <one-line demand>` in a group creates a pipeline run; repeated triggers only resume the existing run — never a second one. **Everything runs locally** — no public webhook, no cloud components; the only external interaction is outbound calls to the Lark Open Platform API.
+
+**Configuration** (the single credential store — no environment variables): `<DDO_HOME>/im/config.json`, read-only to the listener:
+
+```json
+{
+  "version": 1,
+  "projectWhitelist": ["~/work_area"],
+  "lark": {
+    "appId": "cli_xxx",
+    "appSecret": "<app secret>",
+    "botName": "ddo-bot",
+    "ackEmoji": "Get",
+    "chatIds": ["oc_xxx"],
+    "defaults": { "workflow": "basic", "type": "feat", "intervalMs": 5000 }
+  }
+}
+```
+
+- Consider `chmod 600` on this file; local permissions of `<DDO_HOME>` are the user's responsibility.
+- The app must have **bot capability** enabled on the Lark Open Platform, message read (`im:message` scopes) and send permissions, and the bot must be a member of the target chat.
+- Precedence: CLI flag > config > built-in defaults (e.g. `--chat-id` falls back to `lark.chatIds`).
+- `botName` matching is **normalized** (case/space/hyphen-insensitive, so `ddo-bot` matches a bot displayed as `Ddo Bot`); upon receiving a trigger message the bot first reacts with a "GET" emoji ack (`ackEmoji`, default `Get`) before processing.
+
+**Start and stop**:
+
+```bash
+node tools/cli.js im listen --project /path/to/project        # resident polling (startup JSON on stdout, events on stderr)
+node tools/cli.js im listen --project /path/to/project --once # single-round preflight: token/fetch check, then exit
+```
+
+`Ctrl+C` (SIGINT/SIGTERM) shuts down cleanly: status persisted, lock released. At most one listener per project (a second process exits 1).
+
+**Interaction protocol** (messages must @ the bot; a 👍 reaction acknowledges receipt):
+
+| You send | Behavior |
+|---|---|
+| `@Ddo Bot /ddo-code-flow <one-line demand>` | **Triggers a pipeline**: creates a run (command matching is case/slash-width insensitive; empty demand replies with usage) |
+| `@Ddo Bot <any question>` (no command) | **Question mode**: reply-only, never executes the pipeline — routed to the host agent when an IM run is live, otherwise usage hint |
+| `@Ddo Bot 通过` (approve) / `同意` | **Decision**: validates current artifacts first (no advance on failure), then `next --decision 同意`; replies with the new position |
+| `@Ddo Bot 提问：<content>` / `修改：<feedback>` | **Decision**: recorded via `gate interact`; the host answers over IM after handling |
+| `@Ddo Bot 驳回` (reject) etc. | Rollback/archive semantics stay out of IM; you're pointed to the host session |
+
+- Repeated demands only resume the existing **IM pipeline** (live binding); a second one is never created. IM runs and manually started runs are isolated — they never block each other and may coexist in one project.
+- Phase transitions happen **only on explicit decision keywords** — no implicit advancement.
+- The listener serves only projects inside the **path whitelist** (`--project` must be within it); default `~/work_area`, configurable via `projectWhitelist` in the config.
+
+**Mailbox and host boundary**: the listener only moves data between Lark and local files; it never runs the pipeline itself. The host agent advances the run through the usual `exec`/`validate`/`next` and exchanges IM I/O via run-level files:
+
+| File | Direction | Contract |
+|---|---|---|
+| `<runDir>/im/inbox.jsonl` | listener → host | IM trigger/follow-up inputs/questions (kind=question); consume monotonically by `id` (= message ID); consumed ids are never re-processed |
+| `<runDir>/im/outbox.jsonl` | host → listener | Append `{id, phase?, kind, text, createdAt, status:"pending"}`; the listener replies on Lark and writes back `sent`/`failed` |
+
+Listener-level material (messages, cursors, binding, pending outbox) lives in `<DDO_HOME>/im/lark/<project-key>/`. The approve decision follows the same validate→next discipline as the host — validation is never bypassed.
 
 ## Directories and artifacts
 
@@ -200,7 +259,7 @@ Command stdout is JSON in general (`exec` outputs plain text); exit codes: 0 suc
 | skillRoot | Tasks, presets, and the CLI; read-only at runtime |
 | projectRoot | The project of this run (the worktree, if one is used) |
 | runDir | Home of `.state.json` and all process artifacts |
-| DDO_HOME | Global run index, temp material, and history archive (default `~/.ddo`) |
+| DDO_HOME | Global run index, temp material, and history archive (default `~/.ddo`); IM config and listener material under `<DDO_HOME>/im/` |
 
 - **Normal mode**: run material lives in `<projectRoot>/.ddo/runs/<type>/<dirName>/`, versioned with the project.
 - **Ephemeral mode**: lives in `<DDO_HOME>/tmp/<type>/<runId>/`, deleted on `run finish`.
