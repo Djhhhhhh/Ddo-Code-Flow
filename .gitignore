@@ -1,6 +1,6 @@
 .agents/
 .agent/
-.claude/settings.local.json
+.claude/
 .DS_Store
 .env*
 
