@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- 微信公众号头像导出源：满铺品牌暗底（report-design.md DNA bg #0A0D0F）+ run.dark.svg 节点链
+       几何取自 run.dark.svg 原文（零改动），仅按 provenance 规则2将 currentColor 字面化为 #E6F1FF；
+       图形居中于微信圆形裁切安全区（最大半径约占画布内切圆 68%）。 -->
+  <rect width="1024" height="1024" fill="#0A0D0F"/>
+  <svg x="196" y="196" width="632" height="632" viewBox="20 33 54 37">
+    <g fill="#E6F1FF">
+      <circle cx="32" cy="60" r="6.5"/>
+      <circle cx="50" cy="44" r="6.5"/>
+      <circle cx="66" cy="56" r="3.5"/>
+      <circle cx="23" cy="46" r="2"/>
+      <circle cx="72" cy="38" r="1.8"/>
+    </g>
+    <g fill="none" stroke="#E6F1FF" stroke-width="2" stroke-linecap="round">
+      <path d="M37.5 56 C42 51 44 49 45.3 47.8"/>
+      <path d="M54.5 48.5 C59 52 61.5 54 63 55"/>
+    </g>
+  </svg>
+</svg>

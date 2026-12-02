@@ -15,6 +15,7 @@
 | `run.dark.svg` / `run.light.svg` | 流水树条目 | `#E6F1FF` / `#1C2A45`（docs `--line`） | `iconPath:{light,dark}` 双版本；暗色沿用 docs 墨色，亮色取 docs 线色保证白底对比 |
 | `run-completable.dark.svg` / `run-completable.light.svg` | 待收束条目星标 | `#00FFCC`（docs `--cyan`）/ `#00A37F`（cyan 同相加深） | 同上；亮色加深为亮底可读（用户授权「纯色样式可根据实际情况适当变化」） |
 | `media/icon.png` | 扩展面板品牌图标（package.json `icon`） | docs 色板 | 程序生成 256×256 PNG（深色卡片 + 同构节点链），非 SVG 快照 |
+| `media/icons/run.dark.avatar.svg` / `.png` | 微信公众号头像（非 VS Code 加载资产） | 底 `#0A0D0F`（report-design `DNA.bg`）· 链 `#E6F1FF` | 2026-11-30 导出：几何取 run.dark.svg 原文零改动（嵌套 viewBox），规则 2 字面化；满铺暗底适配微信圆形裁切，图形占内切圆 ~68%，1024×1024 |
 
 分组标签（项目分组节点）不属于 docs 资产：使用 VS Code 内置 codicon `layers`（三层堆叠方框）+ `charts.*` 主题色按组序分配（修订 7）。
 
