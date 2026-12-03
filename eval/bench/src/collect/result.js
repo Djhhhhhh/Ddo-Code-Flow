@@ -25,7 +25,24 @@ function readProbe(reportDir) {
 }
 
 /** 结果层总装：两臂对照 + 按题 Δ（不做加权总分）。 */
-function buildResult({ kind, baselineOut, ddoOut }) {
+function buildResult({ kind, baselineOut, ddoOut, pageEvidence, dryRun }) {
+  if (kind === 'page' && pageEvidence === 'hybrid-v1') {
+    const pick = (o) => {
+      const complete = o?.hybrid?.version === 1 && o.hybrid.machineComplete === true && !o.error &&
+        Number.isInteger(o.total) && o.total > 0 && Number.isInteger(o.pass) && o.pass >= 0 && o.pass <= o.total;
+      return complete ? { ok: true, pass: o.pass, total: o.total, status: 'machine-only' }
+        : { ok: false, status: o?.hybrid?.status || o?.status || 'not-observed', reason: o?.error };
+    };
+    const b = pick(baselineOut);
+    const d = pick(ddoOut);
+    const comparable = b.ok && d.ok && b.total === d.total && baselineOut.hybrid.environment &&
+      JSON.stringify(baselineOut.hybrid.environment) === JSON.stringify(ddoOut.hybrid.environment);
+    return {
+      kind, scope: 'machine-only', dryRun: !!dryRun, baseline: b, ddo: d,
+      delta: { 结果层: `${dryRun ? '测试桩链路；' : ''}${comparable ? `自动子集 ${b.pass}/${b.total} → ${d.pass}/${d.total}；完整规格待复核` : '自动子集不可比（证据或环境不齐）；完整规格待复核'}` },
+      raw: { baseline: baselineOut, ddo: ddoOut },
+    };
+  }
   const pick = (o) => {
     if (!o || o.error || o.notApplicable) return { ok: false, raw: o };
     if (kind === 'page') {

@@ -49,7 +49,13 @@
       "name": "notes",
       "type": "array",
       "required": false,
-      "description": "如实备注（跳过原因、长图分段、字数截断、无页面题等）"
+      "description": "如实备注（跳过原因、长图分段、尺寸偏差、缺资产、无页面题等异常；无异常为空数组）"
+    },
+    {
+      "name": "inputs",
+      "type": "object",
+      "required": false,
+      "description": "来源摘要（issue #101 兼容新增，可选）：alignment（对齐稿状态）/ draft（底稿文件名）/ contractRevision（report-contract.md §5 revision）/ round（轮次标识，须与 round_id 一致）"
     }
   ],
   "sections": [
@@ -66,7 +72,9 @@
   "rules": [
     "outputs 中每个路径必须存在于 publish_dir（不代生成、不虚构产物）",
     "skipped=true 时 outputs 可只含 HTML 或为空，且 notes 必填",
-    "form/round_id/command 与实际执行一致，不得修饰"
+    "form/round_id/command 与实际执行一致，不得修饰",
+    "inputs 为可选来源摘要；inputs.round 与 round_id 不一致时停止并报告，不带错留痕",
+    "留痕只记录「已生成」，不写「已上传/已发布」"
   ],
-  "example": "{\n  \"version\": \"1.0.0\",\n  \"form\": \"wechat\",\n  \"round_id\": \"2026112721000-test-model\",\n  \"command\": \"node eval/bench/cli.js report --form wechat --round 2026112721000-test-model\",\n  \"outputs\": [\"report-wechat/cover-q_threejs-orbit-scene.html\", \"report-wechat/cover-q_threejs-orbit-scene.png\", \"report-wechat/article-q_threejs-orbit-scene.html\", \"report-wechat/article-q_threejs-orbit-scene.png\"],\n  \"skipped\": false,\n  \"notes\": []\n}"
+  "example": "{\n  \"version\": \"1.1.0\",\n  \"form\": \"wechat\",\n  \"round_id\": \"2026112721000-test-model\",\n  \"command\": \"node eval/bench/cli.js report --form wechat --round 2026112721000-test-model\",\n  \"outputs\": [\"report-wechat/cover-round.html\", \"report-wechat/cover-round.png\", \"report-wechat/article-q_threejs-orbit-scene.html\", \"report-wechat/article-q_threejs-orbit-scene.png\"],\n  \"skipped\": false,\n  \"notes\": [],\n  \"inputs\": { \"alignment\": \"report-brief.json 已确认\", \"draft\": \"draft-2026112721000-test-model.md\", \"contractRevision\": \"report-contract.md §5（issue #101）\", \"round\": \"2026112721000-test-model\" }\n}"
 }

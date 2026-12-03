@@ -153,11 +153,50 @@ async function renderSheet({ round, pageQs, formDir }) {
 }
 
 /* ---------------------------------- F2 wechat ---------------------------------- */
+// 三层内容模型（docs/report-contract.md §5，issue #101）：每题正文固定顺序
+// ①传播结论（结果层读数的算术投影 + 对齐定位锚）→ ②代表性证据（固定顺序：结果层→分类→过程→
+// 成本→视觉，每项标注来源用途）→ ③诚实边界（固定声明 + 内容级动态边界）。
+// 逐项探针/期望值/评分依据不入正文（留在审阅底稿）；导出级异常（跳过/分段/尺寸偏差）记 notes。
+// 不新造结论性文案；缺失只写状态行，不推断不粉饰。
 
-async function renderWechat({ round, pageQs, formDir }) {
+/** ① 传播结论句（VA-04：只投影结果层读数与方向；缺失/关闭只写状态，不推断）。 */
+function conclusionLine(q) {
+  if (!q.baselineOk || !q.ddoOk) return '本题至少一臂结果层关闭/失败，无有效对照读数——如实记录，不作推断。';
+  const t = trendOf(q.delta);
+  if (!t) return `结果层 ${q.baselineRate} → ${q.ddoRate}；Δ 读数缺失，仅呈现原始结果，不作方向推断。`;
+  const head = '同一模型、同一道题，唯一变量是过程方法：';
+  if (t.glyph === '▲') return `${head}结果层达标由 ${q.baselineRate} 升至 ${q.ddoRate}（▲），可由下方证据逐项复核。`;
+  if (t.glyph === '▼') return `${head}结果层由 ${q.baselineRate} 降至 ${q.ddoRate}（▼ 负增益，如实呈现）——详见诚实边界。`;
+  return `${head}结果层持平（${q.baselineRate} → ${q.ddoRate}，◆）。`;
+}
+
+/** 封面首要发现（多题轮次取最大正向 Δ 题，纯算术推导可回查；无正向增益题不写，不粉饰）。 */
+function coverFinding(pageQs) {
+  if ((pageQs || []).length < 2) return '';
+  const rate = (s) => { const m = String(s).match(/(\d+)\s*\/\s*(\d+)/); return m ? Number(m[1]) / Number(m[2]) : null; };
+  let best = null;
+  for (const q of pageQs) {
+    if (!q.baselineOk || !q.ddoOk || !q.delta) continue;
+    const nums = String(q.delta).match(/(\d+)\s*\/\s*(\d+)/g) || [];
+    if (nums.length < 2) continue;
+    const a = rate(nums[0]); const b = rate(nums[1]);
+    if (a == null || b == null || b <= a) continue;
+    if (!best || b - a > best.gain) best = { q, gain: b - a };
+  }
+  if (!best) return '';
+  const t = trendOf(best.q.delta);
+  return `<p style="margin:10px 0 0;font-size:13px;color:${DNA.teal};"><span leaf="">首要发现（最大正向 Δ，逐题读数见正文）：${shortTitle(best.q.title)} ${best.q.baselineRate} → ${best.q.ddoRate}${t ? ` ${t.glyph}` : ''}</span></p>`;
+}
+
+async function renderWechat({ round, brief, pageQs, formDir }) {
   const outputs = []; const notes = []; let pngAny = false;
+  const sizeNote = (name, r, w, h) => { // VA-06：以 PNG 文件头实际尺寸核对；偏差如实记录（HTML 保留）
+    if (!r.ok) return;
+    if (r.width == null) notes.push(`${name} PNG 尺寸无法读取（如实记录）`);
+    else if (r.width !== w || (h != null && r.height !== h)) notes.push(`${name} 实际尺寸 ${r.width}×${r.height}px ≠ ${w}${h != null ? `×${h}` : ''}px（如实记录）`);
+  };
 
-  // 轮级封面（2.35:1，900×383，粘贴安全）：主体 = 模型；多题时以副标注明详情见正文
+  // 轮级封面（2.35:1，900×383，粘贴安全）：主体 = 模型能力；多题轮次附一条算术推导的首要发现
   {
     const first = pageQs[0];
     const coverTitle = truncate(`${round.modelLabel} 交付能力实测`, 30);
@@ -165,7 +204,7 @@ async function renderWechat({ round, pageQs, formDir }) {
       ? truncate(`${pageQs.length} 道页面题 · 同模型两臂 · 唯一变量是过程方法；各题读数见正文`, 120)
       : truncate(`「${shortTitle(first.title)}」· 同模型两臂，唯一变量是过程方法（自由发挥 / Ddo-Code-Flow）`, 120);
     const coverHtml = fill(loadFormTpl('wechat', 'cover.html.tmpl'), {
-      title: coverTitle, subtitle: coverSub,
+      title: coverTitle, subtitle: coverSub, findingLine: coverFinding(pageQs),
       baselineRate: first ? first.baselineRate : '—', ddoRate: first ? first.ddoRate : '—',
       rateNote: pageQs.length > 1 ? '首页题读数' : '结果层达标', brand: DNA.brand,
     });
@@ -174,14 +213,31 @@ async function renderWechat({ round, pageQs, formDir }) {
     outputs.push('report-wechat/cover-round.html');
     const coverPng = await exportPng(coverPath, path.join(formDir, 'cover-round.png'), { width: 900, height: 383 });
     if (coverPng.skipped) notes.push(`cover-round.png 导出跳过：${coverPng.reason}`);
-    else { pngAny = true; outputs.push('report-wechat/cover-round.png'); }
+    else { pngAny = true; outputs.push('report-wechat/cover-round.png'); sizeNote('cover-round.png', coverPng, 900, 383); }
   }
 
   for (const q of pageQs) {
     const shots = copyArmShots({ formDir, qName: q.qName, armShotsDirs: q.armShotsDirs });
     const { title, subtitle } = wechatCopyFor(q, round);
+    const t = trendOf(q.delta);
 
-    // 正文长图（内容宽 900，粘贴安全；>600 万像素自动分段）
+    // 内容级动态边界（VA-09）：全部来自本次真实渲染状态；无异常时明确写「无」
+    const boundary = [];
+    if (!q.baselineOk || !q.ddoOk) boundary.push('结果层存在关闭/失败臂：读数如实标注「失败」，不作推断');
+    if (t && t.glyph === '▼') boundary.push(`本题结果层为负增益（${q.baselineRate} → ${q.ddoRate}）：如实呈现，不包装为正向文案`);
+    const missingShots = ['baseline', 'ddo'].flatMap((arm) => ['initial', 'rotated', 'narrow'].filter((n) => !shots[arm][n]).map((n) => `${arm}/${n}`));
+    if (missingShots.length) boundary.push(`缺截图资产（如实展示为缺失）：${missingShots.join(' · ')}`);
+    if (!shots.baseline.demo && !shots.ddo.demo) boundary.push('无交付动图（demo.gif 未生成或录制跳过）：以静态帧为准');
+
+    // ① 传播结论：结论句 + 对齐定位锚（可回查已确认的 report-brief）
+    const conclusionBlock = [
+      `<p style="margin:26px 0 10px;font-size:15px;font-weight:700;color:${DNA.teal};"><span leaf="">① 传播结论</span></p>`,
+      `<p style="margin:0 0 6px;font-size:16px;line-height:1.8;color:${DNA.ink};"><span leaf="">${conclusionLine(q)}</span></p>`,
+      brief && brief.coreQuestion ? `<p style="margin:0;font-size:13px;color:${DNA.dim};"><span leaf="">定位锚（report-brief 已确认）：${brief.coreQuestion}</span></p>` : '',
+    ].filter(Boolean).join('\n');
+
+    // ② 代表性证据（固定顺序 + 每项标注来源用途；逐项探针不入正文，转底稿）
+    const evHead = (label, purpose) => `<p style="margin:18px 0 8px;font-size:14px;font-weight:700;color:${DNA.teal};"><span leaf="">${label}</span>　<span style="font-family:${DNA.mono};font-size:11px;color:${DNA.dim};border:1px solid ${DNA.line};border-radius:999px;padding:2px 10px;"><span leaf="">证据 · ${purpose}</span></span></p>`;
     const imgPairs = ['initial', 'rotated', 'narrow'].map((n) => {
       const b = shots.baseline[n]; const d = shots.ddo[n];
       if (!b && !d) return '';
@@ -203,36 +259,53 @@ async function renderWechat({ round, pageQs, formDir }) {
       const a = armAccent(arm);
       return `<section style="flex:1;text-align:center;padding:20px 0;background:${a.bg};border:1px solid ${a.border};border-radius:12px;"><p style="margin:0;font-size:34px;font-weight:800;color:${a.color};"><span leaf="">${rate}</span></p><p style="margin:6px 0 0;font-size:14px;color:${DNA.dim};"><span leaf="">${label}</span></p></section>`;
     };
-    const t = trendOf(q.delta);
     const dataCards = [
-      `<section style="display:flex;gap:16px;margin:22px 0;">`,
+      evHead('结果层双臂对照', '支撑结果'),
+      `<section style="display:flex;gap:16px;">`,
       rateCard('baseline', q.baselineRate, '纯 prompt 结果层'),
       rateCard('ddo', q.ddoRate, '+ Ddo 达标（Δ ' + (q.delta || '—') + (t ? ` ${t.glyph}` : '') + '）'),
       `</section>`,
     ].join('\n');
     // 分类小计（粘贴安全：section+p 内联）
     const subtotalBlock = (q.subtotals || []).length ? [
-      `<p style="margin:24px 0 8px;font-size:14px;font-weight:700;color:${DNA.teal};"><span leaf="">分类小计（逐项探针按前缀聚合）</span></p>`,
+      evHead('分类小计（逐项探针按前缀聚合）', '支撑结果'),
       ...(q.subtotals.map((s) => `<p style="margin:0 0 6px;font-size:13px;color:${DNA.body};"><span leaf=""><span leaf="" style="font-family:${DNA.mono};color:${DNA.dim};">${s.cat} ${s.label}</span>　${s.b} → ${s.d}</span></p>`)),
     ].join('\n') : '';
     const ynTxt = (v) => (v === true ? '✓' : v === false ? '✗' : '—');
     const processBlock = (q.processRows || []).length ? [
-      `<p style="margin:24px 0 8px;font-size:14px;font-weight:700;color:${DNA.teal};"><span leaf="">过程信号</span></p>`,
+      evHead('过程信号', '解释过程'),
       ...(q.processRows.map((r) => `<p style="margin:0 0 6px;font-size:13px;color:${DNA.body};"><span leaf="">${r.signal}：纯 prompt ${ynTxt(r.b)} · + 流程 ${ynTxt(r.d)}</span></p>`)),
     ].join('\n') : '';
     const tf = q.tokenFull || {};
     const kfmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : '—');
     const costBlock = [
-      `<p style="margin:24px 0 8px;font-size:14px;font-weight:700;color:${DNA.teal};"><span leaf="">成本（同模型内对照）</span></p>`,
+      evHead('成本（同模型内对照）', '展示交付差异'),
       `<p style="margin:0 0 6px;font-size:13px;color:${DNA.body};"><span leaf="">调用 ${kfmt(tf.b && tf.b.calls)} → ${kfmt(tf.d && tf.d.calls)} · total ${kfmt(tf.b && tf.b.total)} → ${kfmt(tf.d && tf.d.total)}${q.tokenRatio ? `（${q.tokenRatio}）` : ''}</span></p>`,
       `<p style="margin:0 0 6px;font-size:13px;color:${DNA.body};"><span leaf="">cache 命中 ${kfmt(tf.b && tf.b.cache)} → ${kfmt(tf.d && tf.d.cache)}</span></p>`,
     ].join('\n');
+    const visualBlock = imgPairs ? [
+      evHead('代表性视觉资产', '展示交付差异'),
+      imgPairs, gifNote,
+    ].filter(Boolean).join('\n') : '';
+    const drillNote = `<p style="margin:16px 0 0;font-size:12px;color:${DNA.faint};"><span leaf="">逐项探针、期望值与评分依据不入正文——完整数据见同轮次审阅底稿 report-draft（draft-${round.roundId}.md）。</span></p>`;
+    const evidenceBlock = [
+      `<p style="margin:26px 0 0;font-size:15px;font-weight:700;color:${DNA.teal};"><span leaf="">② 代表性证据</span></p>`,
+      dataCards, subtotalBlock, processBlock, costBlock, visualBlock, drillNote,
+    ].filter(Boolean).join('\n');
+
+    // ③ 诚实边界：固定声明（单源 declarationsFor）+ 内容级动态行
     const declText = declarationsFor(round.taskCount).replace(/^>\s*/gm, '').replace(/\*\*/g, '');
-    const declBlock = `<section style="margin:28px 0 0;padding:16px 18px;background:${DNA.panel};border:1px solid ${DNA.line};border-left:4px solid ${DNA.pink};border-radius:10px;"><p style="margin:0 0 6px;font-size:13px;font-weight:700;color:${DNA.pink};"><span leaf="">◆ 口径与边界（打分标准见审阅底稿）</span></p><p style="margin:0;font-size:12px;line-height:1.9;color:${DNA.body};"><span leaf="">${declText}</span></p></section>`;
+    const boundaryRows = boundary.map((b) => `<p style="margin:0 0 6px;font-size:13px;color:${DNA.body};"><span leaf="">◆ ${b}</span></p>`).join('\n');
+    const boundaryBlock = [
+      `<section style="margin:28px 0 0;padding:16px 18px;background:${DNA.panel};border:1px solid ${DNA.line};border-left:4px solid ${DNA.pink};border-radius:10px;">`,
+      `<p style="margin:0 0 6px;font-size:13px;font-weight:700;color:${DNA.pink};"><span leaf="">③ 诚实边界</span></p>`,
+      boundaryRows || `<p style="margin:0;font-size:13px;color:${DNA.body};"><span leaf="">◆ 本题无内容级动态异常</span></p>`,
+      `<p style="margin:8px 0 0;font-size:12px;line-height:1.9;color:${DNA.body};"><span leaf="">${declText}</span></p>`,
+      `</section>`,
+    ].join('\n');
     const footBlock = `<p style="margin:24px 0 0;padding-top:14px;border-top:1px solid ${DNA.line};font-size:12px;color:${DNA.faint};"><span leaf="">评测方法：Ddo-Code-Flow 工作流 · ${DNA.brand} · ${round.roundId}</span></p>`;
     const articleHtml = fill(loadFormTpl('wechat', 'article.html.tmpl'), {
-      title, subtitle, dataCards, subtotalBlock, processBlock, costBlock, imageBlocks: imgPairs, gifNote,
-      declarationsBlock: declBlock, footerBlock: footBlock,
+      title, subtitle, conclusionBlock, evidenceBlock, boundaryBlock, footerBlock: footBlock,
     });
     const articlePath = path.join(formDir, `article-${q.qName}.html`);
     fs.writeFileSync(articlePath, articleHtml);
@@ -247,13 +320,13 @@ async function renderWechat({ round, pageQs, formDir }) {
         const clip = { x: 0, y: i * partH, width: W, height: Math.min(partH, h - i * partH) };
         const r = await exportPng(articlePath, path.join(formDir, `article-${q.qName}-part${i + 1}.png`), { width: W, height: Math.min(partH, h) }, { fullPage: true, clip });
         if (r.skipped) notes.push(`article-${q.qName}-part${i + 1}.png 导出跳过：${r.reason}`);
-        else { pngAny = true; outputs.push(`report-wechat/article-${q.qName}-part${i + 1}.png`); }
+        else { pngAny = true; outputs.push(`report-wechat/article-${q.qName}-part${i + 1}.png`); sizeNote(`article-${q.qName}-part${i + 1}.png`, r, W, null); }
       }
-      notes.push(`article-${q.qName} 长图 ${W}×${h} 超过 600 万像素，分 ${parts} 段导出`);
+      notes.push(`article-${q.qName} 长图 ${W}×${h} 超过 600 万像素，按 ${partH}px 段高分 ${parts} 段完整导出`);
     } else {
       const r = await exportPng(articlePath, path.join(formDir, `article-${q.qName}.png`), { width: W }, { fullPage: true });
       if (r.skipped) notes.push(`article-${q.qName}.png 导出跳过：${r.reason}`);
-      else { pngAny = true; outputs.push(`report-wechat/article-${q.qName}.png`); }
+      else { pngAny = true; outputs.push(`report-wechat/article-${q.qName}.png`); sizeNote(`article-${q.qName}.png`, r, W, null); }
     }
   }
   if (!pageQs.length) notes.push('本轮无页面题：未产出物料（如实留痕）');

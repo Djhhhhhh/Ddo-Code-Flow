@@ -188,6 +188,12 @@ test('report 子命令：负向 exit 2/1；正向产出 report-wechat/ 且粘贴
     assert.equal(runCli(['brief', '--round', rid]).code, 1); // 非法 subject
     fs.writeFileSync(path.join(runsRoot, rid, 'report-brief.json'), briefBefore);
 
+    // F2 前置（issue #101 VA-01）：底稿未生成时 wechat 被阻止，不产任何 F2 物料
+    const blocked = runCli(['report', '--form', 'wechat', '--round', rid]);
+    assert.equal(blocked.code, 1);
+    assert.ok(blocked.stderr.includes('前置缺失'), blocked.stderr);
+    assert.ok(!fs.existsSync(path.join(publishRoot, rid, 'report-wechat')));
+
     // draft：逐项表/分类小计/过程信号/附录A 文案与渲染器同源
     const dr = runCli(['report', '--form', 'draft', '--round', rid]);
     assert.equal(dr.code, 0, dr.stderr);
@@ -216,6 +222,16 @@ test('report 子命令：负向 exit 2/1；正向产出 report-wechat/ 且粘贴
     assert.ok(!article.includes('<style'));
     assert.ok(!article.includes('@media'));
     assert.ok(article.includes('<span leaf='));
+    // 三层内容模型（issue #101 VA-03/04/05/09）：固定顺序 + 来源用途标注 + 动态边界如实
+    assert.ok(article.includes('① 传播结论'));
+    assert.ok(article.includes('② 代表性证据'));
+    assert.ok(article.includes('③ 诚实边界'));
+    assert.ok(article.includes('证据 · 支撑结果'));
+    assert.ok(article.includes('证据 · 解释过程'));
+    assert.ok(article.includes('证据 · 展示交付差异'));
+    assert.ok(article.includes('定位锚（report-brief 已确认）'));
+    assert.ok(article.includes('缺截图资产')); // fixture 无 shots，边界如实列出
+    assert.ok(article.includes('demo.gif')); // 无动图边界如实
 
     const xhs = runCli(['report', '--form', 'xiaohongshu', '--round', rid]);
     assert.equal(xhs.code, 0, xhs.stderr);
@@ -233,5 +249,48 @@ test('report 子命令：负向 exit 2/1；正向产出 report-wechat/ 且粘贴
   } finally {
     fs.rmSync(path.join(runsRoot, rid), { recursive: true, force: true });
     fs.rmSync(path.join(publishRoot, rid), { recursive: true, force: true });
+  }
+});
+
+test('F2 三层内容模型（issue #101）：负增益/关闭臂/缺资产如实入边界；结论只投影读数不推断', async () => {
+  const { renderForm } = require('../src/report/forms');
+  process.env.BENCH_SKIP_PNG = '1'; // 单测跳过 PNG 导出（尺寸核对由 dry-run 手工链路覆盖）
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-f2-'));
+  try {
+    const round = { roundId: 'zztest-f2', modelLabel: 'm', taskCount: 2 };
+    const brief = { subject: 'model', angle: 'a', audience: 'r', coreQuestion: '过程方法改变它多少？', tone: 't' };
+    const base = { subtotals: [], processRows: [], tokenFull: null, tokenShort: '', tokenB: '', tokenD: '', tokenRatio: '', armShotsDirs: {} };
+    const pageQs = [
+      { ...base, qName: 'q_neg', title: '负增益题（Three.js 场景）', baselineRate: '20/33', ddoRate: '13/33', delta: '20/33 → 13/33', baselineOk: true, ddoOk: true,
+        subtotals: [{ cat: 'A', label: '结构与场景', b: '6/7', d: '4/7' }], processRows: [{ signal: '交付前自检', b: true, d: false }] },
+      { ...base, qName: 'q_closed', title: '关闭题', baselineRate: '失败', ddoRate: '13/13', delta: '', baselineOk: false, ddoOk: true },
+      { ...base, qName: 'q_pos', title: '正向题', baselineRate: '7/33', ddoRate: '33/33', delta: '7/33 → 33/33', baselineOk: true, ddoOk: true },
+    ];
+    const r = await renderForm({ form: 'wechat', round, brief, pageQs, publishDir: dir });
+    assert.equal(r.skipped, true); // BENCH_SKIP_PNG 下 PNG 全跳过，HTML 如实列入 outputs
+    assert.ok(r.outputs.includes('report-wechat/article-q_neg.html'));
+    assert.ok(r.notes.some((n) => n.includes('导出跳过')));
+
+    const neg = fs.readFileSync(path.join(dir, 'report-wechat', 'article-q_neg.html'), 'utf8');
+    assert.ok(neg.includes('① 传播结论') && neg.includes('② 代表性证据') && neg.includes('③ 诚实边界'));
+    assert.ok(neg.includes('▼ 负增益')); // 结论与边界都如实呈现负增益
+    assert.ok(neg.includes('证据 · 支撑结果') && neg.includes('证据 · 解释过程') && neg.includes('证据 · 展示交付差异'));
+    assert.ok(neg.includes('定位锚（report-brief 已确认）：过程方法改变它多少？'));
+    assert.ok(neg.includes('缺截图资产'));
+    assert.ok(neg.includes('审阅底稿 report-draft')); // 深读指引转底稿
+    assert.ok(!neg.includes('<div') && !neg.includes('class=') && !neg.includes('<style') && !neg.includes('@media'));
+
+    const closed = fs.readFileSync(path.join(dir, 'report-wechat', 'article-q_closed.html'), 'utf8');
+    assert.ok(closed.includes('本题至少一臂结果层关闭/失败'));
+    assert.ok(closed.includes('结果层存在关闭/失败臂'));
+    assert.ok(closed.includes('无交付动图'));
+
+    // 封面首要发现：多题轮次取最大正向 Δ 题（纯算术推导）；负增益/关闭题不入首要发现
+    const cover = fs.readFileSync(path.join(dir, 'report-wechat', 'cover-round.html'), 'utf8');
+    assert.ok(cover.includes('首要发现（最大正向 Δ，逐题读数见正文）：正向题 7/33 → 33/33 ▲'));
+    assert.ok(!cover.includes('负增益题') || !cover.includes('首要发现：负增益题'));
+  } finally {
+    delete process.env.BENCH_SKIP_PNG;
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -77,7 +77,7 @@
 |---|---|---|---|---|
 | 画布 | md 审阅底稿 | 1080 宽，高自适应（fullPage） | 封面 900×383；正文宽 900 | 1080×1440（3:4）图组 |
 | 点阵背景 | —（纯文本） | 有 | 封面有（PNG）；**正文禁**（粘贴安全：全内联、无渐变） | 有 |
-| 页序 | 对齐摘要→概览→每题逐项/分类/过程/Token→样式对照→打分标准→附录A/B | 单页快览（每题含分类小计行） | 轮级封面（模型主题）+ 每题长图（双卡/分类小计/过程成本/截图 GIF 对/声明） | 轮级 `cover(MODEL EVAL)` → 每题 `compare(DELIVERABLES，GIF)`·`results(RESULTS，分类小计)`·`process(PROCESS & COST)` → 轮级 `rubric(RUBRIC，进度点收尾)` |
+| 页序 | 对齐摘要→概览→每题逐项/分类/过程/Token→样式对照→打分标准→附录A/B | 单页快览（每题含分类小计行） | 轮级封面（模型主题，多题可附算术推导首要发现）+ 每题长图三层（issue #101）：①传播结论（读数投影+定位锚）→ ②代表性证据（结果层双卡/分类小计/过程/成本/视觉，带「证据·用途」标注）→ ③诚实边界（声明+动态边界） | 轮级 `cover(MODEL EVAL)` → 每题 `compare(DELIVERABLES，GIF)`·`results(RESULTS，分类小计)`·`process(PROCESS & COST)` → 轮级 `rubric(RUBRIC，进度点收尾)` |
 | hero | —（数据表） | 无（快览） | 无 | results 页 ddo 达标率（右卡放大） |
 | 声明块 | §4 打分标准引 declarationsFor | pink 左边条卡片 | pink 左边条 section（内联） | rubric 页粉边条卡 |
 | 硬约束 | 附录A=文案单源逐字投影 | — | 粘贴安全：无 div/class/style/@media，`<span leaf>`，禁 radial-gradient | 标题 ≤20 字；note.md ≤1000 字 |

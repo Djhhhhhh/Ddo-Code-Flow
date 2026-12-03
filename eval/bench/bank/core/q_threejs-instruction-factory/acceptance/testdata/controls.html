@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>测试桩，不是参评作品</title>
+<style>body{font:14px system-ui;margin:12px;overflow-wrap:anywhere}canvas{display:block;max-width:100%;height:auto}button{margin:3px}dl{display:grid;grid-template-columns:1fr 2fr;gap:4px}dd{margin:0}pre{white-space:pre-wrap;margin:0}</style>
+<main data-ddo-factory>
+<h1>测试桩：仅验证操作取证</h1>
+<div id="screen"></div><div id="controls"></div><dl id="readings"></dl>
+</main>
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+const flawed=__FLAWED__;
+const sample=await fetch('./fixture-case.json').then(r=>r.json());
+const docs={'DRAFT-0':'## 目标\n展示下一步指令。','DRAFT-1':'## 目标\n展示下一步指令。\n## 验收\n读数显示当前相位。','DRAFT-2':'## 目标\n展示下一步指令。\n## 验收\n读数显示当前相位，并显示规则来源。'};
+const $=s=>document.querySelector(s);
+const renderer=new THREE.WebGLRenderer({antialias:false});
+const scene=new THREE.Scene(); scene.background.set(0x17191b);
+const cube=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshNormalMaterial());
+scene.add(cube);
+const camera=new THREE.PerspectiveCamera(40,2,.1,20);
+$('#screen').append(renderer.domElement);
+let s;
+const reset=()=>s={phase:'spec:01',view:'overview',config:'full',instruction:sample.phases['spec:01'],loaded:'full',draft:'DRAFT-1',validation:'pass',gate:'inactive',presented:'none',decision:'none',reg:[],command:'reset',result:'ok'};
+const shape=()=>{
+  const w=Math.min(550,innerWidth-24); renderer.setSize(w,Math.floor(w/2));
+  camera.position.set(s.view==='assembly' ? 2 : -2,2,s.view==='interlock' ? 2 : 4); camera.lookAt(0,0,0);
+  cube.rotation.x=s.validation==='fail' ? 1 : 0;
+  cube.rotation.y=s.gate==='stale' ? 1.5 : s.gate==='approved' ? .5 : 0;
+  renderer.render(scene,camera);
+};
+function handle(action) {
+  if (action==='reset') {reset(); return show();}
+  if (action.startsWith('view-')) {s.view=action.slice(5); return show();}
+  if (action.startsWith('config-')) {s.config=action.slice(7); return show();}
+  s.command=action; s.result='ok';
+  if (action==='exec') {s.instruction=sample.phases[s.phase]; s.loaded=s.config;}
+  if (action==='write-draft-0' || action==='write-draft-1') {s.draft='DRAFT-'+action.at(-1); s.validation='unchecked';}
+  if (action==='validate') s.validation=['目标','验收'].every(h=>new RegExp(`^## ${h}\\s*$`,'m').test(docs[s.draft])) ? 'pass' : 'fail';
+  if (action==='advance-review') {
+    if (s.validation!=='pass') s.result='validation-required';
+    else {s.phase='spec:02'; s.reg.push(s.draft); s.instruction=null; s.gate='awaiting-presentation';}
+  }
+  if (action==='gate-present') {s.gate='presented'; s.presented=s.draft;}
+  if (action==='advance-no-decision') s.result='decision-required';
+  if (action==='gate-modify') s.gate='stale';
+  if (action==='write-draft-2') s.draft='DRAFT-2';
+  if (action==='approve') {
+    if (s.gate!=='presented' && !flawed) s.result='presentation-stale';
+    else {s.gate='approved'; s.decision='同意'; s.phase='plan:01'; s.reg.push(s.draft); s.instruction=null;}
+  }
+  show();
+}
+function show(){
+  const common=['view-overview','view-assembly','view-interlock','config-full','config-no-run','exec','reset'];
+  const action=s.phase==='spec:01' ? ['write-draft-0','write-draft-1','validate','advance-review'] : s.phase==='spec:02' ? ['gate-present','advance-no-decision','gate-modify','write-draft-2','approve'] : [];
+  $('#controls').replaceChildren(...[...common,...action].map(a=>Object.assign(document.createElement('button'),{textContent:a,onclick:()=>handle(a)})).map(b=>{b.dataset.factoryAction=b.textContent; return b;}));
+  const f={phase:s.phase,view:s.view,config:s.config,instruction:s.instruction?.instruction||'none',context:s.instruction?.context||'none',contract:s.instruction?.contract||'none',draft:s.draft,'draft-text':docs[s.draft],validation:s.validation,'validation-reason':s.validation==='fail'?'缺少 验收':'none',gate:s.gate,'presented-draft':s.presented,'gate-decision':s.decision,'last-command':s.command,'last-result':s.result};
+  const decl=($('#readings')); decl.replaceChildren();
+  const row=(name,val)=>{const t=document.createElement('dt');t.textContent=name;const d=document.createElement('dd');d.dataset.factoryField=name;const txt=document.createElement('pre');txt.textContent=val;d.append(txt);decl.append(t,d);return d;};
+  Object.entries(f).forEach(([n,v])=>row(n,v));
+  const conf=sample.config[s.loaded];row('extra-ctx',conf.extra[0]).dataset.source=conf.extra[1];
+  const rules=row('rules','规则来源'); conf.rules.forEach(([v,src])=>{const e=document.createElement('div');e.dataset.rule='';e.dataset.source=src;e.textContent=v;rules.append(e);});
+  const reg=row('registration',s.reg.length?'登记':'未登记'); s.reg.forEach(v=>{const e=document.createElement('div');e.dataset.registration='';e.dataset.value=v;e.textContent=`spec.md · ${v}`;reg.append(e);});
+  shape();
+}
+reset(); show(); addEventListener('resize',shape);
+</script>

@@ -203,15 +203,17 @@ async function runCmd(flags) {
       const probeScript = path.join(packs[qName].dir, 'acceptance', 'probe.js'); // 固定路径约定（原 meta.probe）
       const runProbe = async (arm) => {
         const pageFile = path.join(arms[arm].dir, 'index.html');
-        if (!fs.existsSync(pageFile)) return { error: 'index.html 未交付' };
+        if (!fs.existsSync(pageFile)) return { error: 'index.html 未交付', ...(qpack.pageEvidence ? { status: 'not-delivered' } : {}) };
         try {
-          execFileSync(process.execPath, [probeScript, pageFile, path.join(reportDir, arm)], { encoding: 'utf8', timeout: 180000, stdio: 'pipe' });
+          const options = { encoding: 'utf8', timeout: 180000, stdio: 'pipe' };
+          if (qpack.pageEvidence) options.env = { ...process.env, BENCH_PAGE_PROVENANCE: JSON.stringify({ roundId, qName, arm }) };
+          execFileSync(process.execPath, [probeScript, pageFile, path.join(reportDir, arm)], options);
           return collectResult.readProbe(path.join(reportDir, arm));
-        } catch (e) { return { error: String((e && e.message) || e) }; }
+        } catch (e) { return { error: String((e && e.message) || e), ...(qpack.pageEvidence ? { status: 'capture-interrupted' } : {}) }; }
       };
       const baselineOut = await runProbe('baseline');
       const ddoOut = await runProbe('ddo');
-      result = collectResult.buildResult({ kind: 'page', baselineOut, ddoOut });
+      result = collectResult.buildResult({ kind: 'page', baselineOut, ddoOut, pageEvidence: qpack.pageEvidence, dryRun });
     } else if (profile.dimensions.result) {
       const baselineOut = collectResult.runAcceptance({ packDir: packs[qName].dir, sandboxDir: arms.baseline.dir });
       const ddoOut = collectResult.runAcceptance({ packDir: packs[qName].dir, sandboxDir: arms.ddo.dir });
@@ -272,6 +274,7 @@ async function runCmd(flags) {
     }
     round.questions.push({
       qName, form: qpack.form, track: qpack.track, arms: armResults,
+      ...(qpack.pageEvidence ? { pageEvidence: qpack.pageEvidence, armTimeout } : {}),
       reportDir, resultDelta: result && result.delta ? result.delta.结果层 : null,
       symmetry: processMetrics.signals ? (processMetrics.signals.find((s) => s.signal === '澄清对称性') || {}).detail : undefined,
     });
@@ -301,7 +304,10 @@ async function runCmd(flags) {
       // 卡片图片相对链接为 <arm>/shots/...：按同结构复制（平台物料截图由 report 子命令在 report-<form>/ 内自管）
       for (const arm of ['baseline', 'ddo']) {
         const shots = path.join(roundDir, q.qName, 'report', arm, 'shots');
-        if (fs.existsSync(shots)) fs.cpSync(shots, path.join(publishDir, arm, 'shots'), { recursive: true });
+        if (fs.existsSync(shots)) {
+          const target = q.pageEvidence ? path.join(publishDir, q.qName, arm, 'shots') : path.join(publishDir, arm, 'shots');
+          fs.cpSync(shots, target, { recursive: true });
+        }
       }
     }
   }
@@ -350,8 +356,21 @@ async function reportCmd(flags) {
   const roundJsonPath = path.join(roundDir, 'round.json');
   if (!fs.existsSync(roundJsonPath)) fail(`轮次不存在: ${roundJsonPath}`);
   const round = JSON.parse(fs.readFileSync(roundJsonPath, 'utf8'));
+  const hybrid = (round.questions || []).filter((q) => q.pageEvidence === 'hybrid-v1');
+  if (hybrid.length) {
+    const names = hybrid.map((q) => q.qName).join(', ');
+    fail(`本轮含混合取证题（${names}），现有平台模板不支持。先使用各题 acceptance/finalize.js <roundDir> <新输出目录> 取得待核验或结算摘要；不得作为旧格式静默漏题。`);
+  }
   const publishDir = path.join(PUBLISH_ROOT, flags.round);
   fs.mkdirSync(publishDir, { recursive: true });
+  // F2 前置（issue #101 VA-01）：同轮次审阅底稿必须已生成；对齐稿合法性由 ensureBrief/readBrief 把关，
+  // 人工确认由工作流门链（report-align → report-draft → report-wechat）保证，此处校验产物存在性。
+  if (flags.form === 'wechat') {
+    const draftMd = path.join('report-draft', `draft-${flags.round}.md`);
+    if (!fs.existsSync(path.join(publishDir, draftMd))) {
+      fail(`F2 前置缺失：审阅底稿 ${draftMd} 不存在——先执行 report --form draft --round ${flags.round}（不渲染任何 F2 物料）`);
+    }
+  }
   const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
   const fmtRate = (o) => (o && o.ok ? `${o.pass}/${o.total}` : '失败');
   const roundCtx = {
@@ -398,6 +417,7 @@ async function reportCmd(flags) {
     pageQs.push({
       qName: q.qName, title: qpack.title, form: 'page', track: q.track || q.trackHint, // 兼容旧轮次 trackHint
       baselineRate: fmtRate(result.baseline), ddoRate: fmtRate(result.ddo),
+      baselineOk: !!(result.baseline && result.baseline.ok), ddoOk: !!(result.ddo && result.ddo.ok),
       delta: (result.delta && result.delta.结果层) || '',
       fps: { baseline: result.baseline && result.baseline.fps, ddo: result.ddo && result.ddo.fps },
       checks, subtotals: subtotalsOf(checks), processRows, tokenFull,

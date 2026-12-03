@@ -1,18 +1,16 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"></head>
-<!-- 视觉标准 = eval/bench/docs/report-design.md（改风格先改文档）；粘贴安全：全内联、无块级容器标签与样式表、<span leaf> 包裹；正文禁渐变（点阵仅封面 PNG 用） -->
+<!-- 视觉标准 = eval/bench/docs/report-design.md（改风格先改文档）；内容契约 = eval/bench/docs/report-contract.md §5；
+     三层占位（issue #101）：①传播结论 → ②代表性证据 → ③诚实边界，层次顺序由渲染器（forms.js）投影，
+     模板只承载展示占位区，不在模板中计算结论。粘贴安全：全内联、无块级容器标签与样式表、<span leaf> 包裹；正文禁渐变（点阵仅封面 PNG 用） -->
 <body style="margin:0;font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#0A0D0F;color:#C9D1D5;">
 <section style="width:900px;box-sizing:border-box;padding:46px 36px 40px;background:#0A0D0F;">
 <p style="margin:0 0 10px;font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:3px;color:#5EEAD4;text-align:center;"><span leaf="">MODEL QUICK EVAL · 同模型两臂对照</span></p>
 <h1 style="margin:0;font-size:26px;line-height:1.4;text-align:center;color:#F5F7F8;"><span leaf="">{{title}}</span></h1>
 <p style="margin:8px 0 0;font-size:14px;text-align:center;color:#8A949C;"><span leaf="">{{subtitle}}</span></p>
-{{dataCards}}
-{{subtotalBlock}}
-{{processBlock}}
-{{costBlock}}
-{{imageBlocks}}
-{{gifNote}}
-{{declarationsBlock}}
+{{conclusionBlock}}
+{{evidenceBlock}}
+{{boundaryBlock}}
 {{footerBlock}}
 </section>
 </body></html>

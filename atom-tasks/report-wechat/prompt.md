@@ -1,36 +1,41 @@
 # report-wechat
 
-> 渲染公众号长图文（F2）平台报告物料：`cli.js report --form wechat` 为唯一渲染入口（确定性内核，
-> agent 不手填模板），产出留痕 `report-result-wechat.json` 并送审。
+> F2 公众号报告物料的**薄编排**任务：定位轮次 → 前置检查 → 调用唯一渲染入口 → 写留痕 → 送审。
+> 所有格式与内容规格由渲染器/模板承载，唯一事实源 = `eval/bench/docs/report-contract.md`（§5 为 F2 专项契约）；
+> 本任务不调整规格、不手填产物、不在提示词或模板里重算评测结论。
 
-## 指令（剧本五步）
+## 指令（薄编排五步）
 
 1. **定位轮次**：读 runDir 的 `eval-result.json`，取 `round_id` 与 `publish_dir`；
    仓库根 = `state.dirs.tasksDir` 的上一级（同 eval-run 口径，≠ state.dirs.projectRoot）。
    字段缺失即停止并报告，不猜测轮次。
 
-2. **读契约**：读 `<仓库根>/eval/bench/docs/report-contract.md`——输入文件清单与字段口径、
-   发布布局、声明登记（不复制进本任务）、report 入口用法与 exit 码均以该文件为唯一事实源。
+2. **前置检查**（VA-01）：核对同轮次前置产物——`<publish_dir>/report-draft/draft-<round_id>.md`
+   存在（审阅底稿已生成）；`<仓库根>/.ddo/eval/runs/<round_id>/report-brief.json` 存在（对齐稿）。
+   并读 `<仓库根>/eval/bench/docs/report-contract.md`（入口用法与口径）。任一缺失 →
+   停止并报告缺失事实，不代生成、不改参重试。
 
-3. **执行子命令**：
+3. **执行唯一渲染入口**（VA-02）：
 
    ```
    node <仓库根>/eval/bench/cli.js report --form wechat --round <round_id>
    ```
 
-   渲染为秒级任务，直接前台执行；exit 非 0 时原样转述 stderr（exit 1 = 轮次/数据/模板缺失，
-   exit 2 = 用法错误），不自行改参重试。
+   渲染为秒级任务，直接前台执行；exit 非 0 时原样转述 stderr（exit 1 = 前置/轮次/数据/模板/导出问题，
+   exit 2 = 用法错误）。不改参重试、不手工拼接模板、不代生成 PNG。
 
-4. **写留痕**：按 stdout JSON 写 runDir 的 `report-result-wechat.json`（字段见 output schema）；
-   `command` 逐字记录实际执行的命令；`outputs` 原样取 stdout；长图分段、字数截断、PNG 跳过等
-   异常如实记 `notes`。
+4. **写留痕**（VA-10）：按 stdout JSON 逐字写 runDir 的 `report-result-wechat.json`
+   （字段见 output schema，含可选 `inputs` 来源摘要：alignment / draft / contractRevision / round）；
+   `command` 逐字记录步骤 3 实际命令；分段、跳过、缺资产、无页面题等异常如实记 `notes`。
+   留痕只记录「已生成」，不写「已上传/已发布」。
 
-5. **送审**：进相位 02 确认门，呈现 `publish_dir/report-wechat/` 产物清单
-   （cover-<q>.html/.png、article-<q>.html[(-part<N>).png]、shots/），含 skipped 与 notes 如实说明。
+5. **送审**（VA-12）：进相位 02 确认门，呈现 `publish_dir/report-wechat/` 实际产物清单
+   （cover-round.html/.png、article-<q>.html[(-part<N>).png]、shots/）、skipped 与 notes 如实说明。
+   **同意 ≠ 上传/发布**；修改 = 重跑步骤 3（确定性渲染，同轮次同输入可安全重跑，保留上次留痕）；
+   提问不改变确认状态。
 
 ## 边界
 
-- F2 规格（封面 2.35:1 900×383；正文内容宽 900、>600 万像素自动分段；HTML 粘贴安全：
-  全内联样式、禁 div/class/style 等、`<span leaf>` 包裹）由渲染器与模板承载，本任务不调整规格；
-  规格问题如实记录进 notes 送审，不就地绕过。
-- 历史轮次既有产物只读；本命令只在 `report-wechat/` 子目录内写文件。
+- 规格问题（尺寸/内容/安全）如实记 `notes` 送审，不就地绕过、不修改模板代偿。
+- 历史轮次既有产物只读；本任务只在 `report-wechat/` 子目录写文件、只在 runDir 写留痕。
+- 渲染、人工确认、上传、发布是分离状态；本任务只覆盖前两者，后两者不由本任务宣称。

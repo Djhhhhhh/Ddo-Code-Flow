@@ -104,3 +104,9 @@ node ~/.claude/skills/Ddo-Code-Flow/tools/cli.js run start \
 
 结果层不做加权总分；过程层只呈现「有/无 + 数字 + 负面计数」；增益按题呈现；负增益/无差异如实写入；
 不合成单一性价比分数。一切报告形式固定携带小样本声明 + 诚实边界 + token 口径声明。
+# 高复杂度页面题：指令工厂
+
+用 `--tasks q_threejs-instruction-factory` 单独选题。两臂同题、同冻结澄清，先固定实际模型、参数、权限、镜像与预算，再比较纯 Prompt 与同模型加 DDO；不同模型横评固定执行臂。仓库默认题单不变。
+
+此题有独立的自动和人工取证流程，见 [题包检查与复核操作](bank/core/q_threejs-instruction-factory/acceptance/CHECKS.md)。在 `eval/bench` 用 lockfile 安装 Playwright 和对应 Chromium，预先配置 `BENCH_THREE_R160_FILE`。`--dry-run` 是试桩流程，既不是参考作品也不是模型成绩。完整规格用题包 `finalize.js` 汇总；现有平台渲染不支持混合题，不能从核心卡自动推断工作流增益。
+

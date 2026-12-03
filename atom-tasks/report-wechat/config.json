@@ -1,11 +1,11 @@
 {
   "name": "report-wechat",
-  "version": "1.0.0",
-  "desc": "渲染公众号长图文（F2）平台报告物料（cli.js report 唯一入口），写 report-result-wechat.json 留痕并送审",
+  "version": "1.1.0",
+  "desc": "薄编排渲染公众号长图文（F2）平台报告物料（cli.js report 唯一入口，规格单源 = eval/bench/docs/report-contract.md §5），写 report-result-wechat.json 留痕并送审",
   "phases": [
     {
       "id": "01",
-      "summary": "定位轮次并执行 report 子命令，写 report-result-wechat.json",
+      "summary": "定位轮次、前置检查（底稿/对齐稿）后执行 report 子命令，写 report-result-wechat.json",
       "type": "action",
       "output": "report-result-wechat.json"
     },
@@ -17,17 +17,17 @@
         "options": [
           {
             "name": "同意",
-            "desc": "确认物料产出与留痕，放行后续收口",
+            "desc": "确认当前轮次物料产出与留痕一致，放行 reporting 收口；不表示已上传或已发布",
             "action": "next --decision 同意"
           },
           {
             "name": "提问",
-            "desc": "对物料答疑，不改变确认状态；处理后重新呈现",
+            "desc": "对物料答疑，不改变确认状态（提问不等于批准）；处理后重新呈现",
             "action": "in-phase"
           },
           {
             "name": "修改",
-            "desc": "按意见重执行本相位（确定性渲染可安全重跑）",
+            "desc": "按意见重执行相位 01（同轮次同输入确定性重渲染，保留上次留痕）；修改不等于批准",
             "action": "in-phase"
           }
         ]
@@ -38,7 +38,8 @@
     "rules": [
       "渲染只经 cli.js report 子命令（确定性内核），不得手填模板或代生成产物",
       "round_id 与 publish_dir 只取自本 run 的 eval-result.json；缺失即停止报告，不猜测",
-      "渲染器 skipped 时如实留痕（notes 必填），不虚构 outputs",
+      "前置缺失（审阅底稿/对齐稿）即停止报告缺失事实，不代生成、不改参重试",
+      "渲染器 skipped 时如实留痕（notes 必填），不虚构 outputs；同意不等于上传或发布",
       "评测运行产物在 <仓库根>/.ddo/eval/ 下，不并入本 run 交付清单，不进源码树"
     ]
   }

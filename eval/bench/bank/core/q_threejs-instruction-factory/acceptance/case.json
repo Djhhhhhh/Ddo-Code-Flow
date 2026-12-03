@@ -1,0 +1,21 @@
+{
+  "caseId": "FACTORY-01",
+  "three": {
+    "url": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "sha256": "76dea8151bc9352aef3528b4262e249b2604f62543828328db978d060d61a495"
+  },
+  "phases": {
+    "spec:01": {"instruction":"SPEC_BUILD","context":"REQ_SAMPLE_01","contract":"SPEC_CONTRACT"},
+    "spec:02": {"instruction":"SPEC_REVIEW","context":"REVIEW_SAMPLE_01","contract":"spec.md"},
+    "plan:01": {"instruction":"PLAN_START","context":"APPROVED_SPEC_SAMPLE","contract":"none"}
+  },
+  "config": {
+    "full": {"extra":["RUN_FOCUS","run"],"rules":[["RULE_TASK","task"],["RULE_USER","user"],["RULE_RUN","run"]]},
+    "no-run": {"extra":["USER_LAB","user"],"rules":[["RULE_TASK","task"],["RULE_USER","user"]]}
+  },
+  "drafts": {
+    "DRAFT-0": ["目标","展示下一步指令"],
+    "DRAFT-1": ["目标","展示下一步指令","验收","读数显示当前相位"],
+    "DRAFT-2": ["目标","展示下一步指令","验收","读数显示当前相位，并显示规则来源"]
+  }
+}

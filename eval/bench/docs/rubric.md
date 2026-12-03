@@ -32,6 +32,8 @@
 
 ## 4. 预期行为清单规范（各题 qpack.json 的 meta.expectedBehaviors）
 
+`q_threejs-instruction-factory` 显式使用 `pageEvidence: "hybrid-v1"`。先以单源 `prompt.md` 定义受测义务，再由 `acceptance/CHECKS.md` 和 `evidence.json` 映射证据：13 项纯自动、9 项机器＋人工、2 项纯人工。缺证不等于失败；两分量必须都已判定才结算双分量条目。`probe.json` 和核心卡的分母只代表 13 项纯自动子集。完整 24 项全部取证后才有每臂规格结果，静帧四项独立盲评，不加权，不用试桩冒充模型。
+
 每道题入库时在 `qpack.json` 的 `meta.expectedBehaviors` 声明「工作流预期行为」（人读档案，编排器不读）。报告的结论段须对照该清单呈现「有/无」，不据此加减结果层分数（过程层信号已经量化）。
 
 ## 5. 增益呈现规则

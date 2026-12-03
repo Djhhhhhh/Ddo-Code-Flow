@@ -61,7 +61,23 @@ function behaviorsTable({ expectedBehaviors, process }) {
 /** 每题卡片（markdown）。输入：{model, qName, qTitle, form, result, process, token, armReportDirs, expectedBehaviors, taskCount} */
 function renderCard({ model, qName, qTitle, result, process, token, form, armReportDirs, expectedBehaviors, taskCount }) {
   // 直观区
-  const visual = form === 'page'
+  const hybrid = result.scope === 'machine-only';
+  const shotRows = () => {
+    const byArm = ['baseline', 'ddo'].map((arm) => new Map((result.raw?.[arm]?.hybrid?.shots || [])
+      .filter((shot) => /^[a-z][a-z0-9-]*$/.test(shot.id) && shot.file === `shots/${shot.id}.png`)
+      .map((shot) => [shot.id, shot])));
+    const ids = new Set(byArm.flatMap((shots) => [...shots.keys()]));
+    const label = (v) => String(v).replace(/[|\r\n]/g, ' ');
+    return [...ids].map((id) => {
+      const s = byArm.map((shots) => shots.get(id));
+      const cells = s.map((item, i) => item ? `![](${qName}/${i === 0 ? 'baseline' : 'ddo'}/${item.file})` : '未取证');
+      return `| ${label((s[0] || s[1]).label || id)} | ${cells.join(' | ')} |`;
+    });
+  };
+  const visual = hybrid
+    ? ['### 直观区（实际操作取证）', '', ...(result.dryRun ? ['> 测试桩截图，只用于链路自验。', ''] : []),
+      '| 操作或机位 | 纯 prompt | + Ddo |', '|---|---|---|', ...(() => { const rows = shotRows(); return rows.length ? rows : ['| — | 未取证 | 未取证 |']; })()].join('\n')
+    : form === 'page'
     ? [
       '### 直观区（初始 / 拖拽旋转 / 窄屏 / 两帧差分，两臂对照）',
       '',
@@ -77,7 +93,11 @@ function renderCard({ model, qName, qTitle, result, process, token, form, armRep
   // 量化区
   const rows = [];
   const rb = result.baseline; const rd = result.ddo;
-  if (form === 'page') {
+  if (hybrid) {
+    const describe = (arm) => arm.ok ? `${arm.pass}/${arm.total}` : arm.status === 'not-delivered' ? '未交付' : '未取证';
+    rows.push(`| 自动子集（非完整规格） | ${describe(rb)} | ${describe(rd)} |`);
+    rows.push('| 24 项完整规格 | 待人工复核 | 待人工复核 |');
+  } else if (form === 'page') {
     rows.push(`| 规格达标项 | ${rb.ok ? `${rb.pass}/${rb.total}` : '失败'} | ${rd.ok ? `${rd.pass}/${rd.total}` : '失败'} |`);
     const bFps = rb.ok ? rb.fps : '-'; const dFps = rd.ok ? rd.fps : '-';
     rows.push(`| 帧率（参考档） | ${bFps} | ${dFps} |`);
@@ -171,10 +191,27 @@ async function exportPng(htmlPath, pngPath, viewport, { fullPage = false, clip =
     })();
     await withTimeout(work, EXPORT_TIMEOUT_MS, 'exportPng');
     await closeBrowser(browser);
-    return { ok: true, pngPath };
+    const size = pngSize(pngPath); // 结构化返回实际尺寸（导出失败原因经 skipped+reason 返回）
+    return { ok: true, pngPath, width: size ? size.width : null, height: size ? size.height : null };
   } catch (e) {
     await closeBrowser(browser);
     return { skipped: true, reason: String((e && e.message) || e) };
+  }
+}
+
+/** 读取 PNG 文件头（IHDR）实际宽高（issue #101 VA-06：以产物文件头为准核对尺寸）；不可读/非 PNG 返回 null。 */
+function pngSize(pngPath) {
+  let fd = null;
+  try {
+    fd = fs.openSync(pngPath, 'r');
+    const buf = Buffer.alloc(24);
+    const n = fs.readSync(fd, buf, 0, 24, 0);
+    if (n < 24 || buf.slice(0, 8).toString('hex') !== '89504e470d0a1a0a') return null;
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  } catch {
+    return null;
+  } finally {
+    if (fd != null) { try { fs.closeSync(fd); } catch { /* 尽力而为 */ } }
   }
 }
 
@@ -199,4 +236,4 @@ async function measurePageHeight(htmlPath, viewport) {
   }
 }
 
-module.exports = { renderCard, renderSummary, declarationsFor, exportPng, measurePageHeight, fmtK, launchBrowser };
+module.exports = { renderCard, renderSummary, declarationsFor, exportPng, measurePageHeight, pngSize, fmtK, launchBrowser };
