@@ -30,7 +30,9 @@
    留痕只记录「已生成」，不写「已上传/已发布」。
 
 5. **送审**（VA-12）：进相位 02 确认门，呈现 `publish_dir/report-wechat/` 实际产物清单
-   （cover-round.html/.png、article-<q>.html[(-part<N>).png]、shots/）、skipped 与 notes 如实说明。
+   （cover-round.html/.png、article-<q>.html[(-part<N>).png]、shots/）、skipped 与 notes 如实说明；
+   单臂 hybrid 题另呈现复核结算状态行（review-result 的 status/score 与复核者身份；
+   未结算如实说明，不虚构读数）。
    **同意 ≠ 上传/发布**；修改 = 重跑步骤 3（确定性渲染，同轮次同输入可安全重跑，保留上次留痕）；
    提问不改变确认状态。
 

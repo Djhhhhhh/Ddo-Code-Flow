@@ -79,11 +79,13 @@ function specSections(sandboxDir) {
 
 /**
  * 过程层总装。输入：{baseline:{streamPath,sandboxDir}, ddo:{streamPath,sandboxDir}, whitelist, questionRe, expectedAmbiguities, answers}
+ * ddo 为 undefined 时进入单臂形态（arms=['baseline']）：仅 baseline 行，ddo 专属信号（阶段纪律/澄清对称性）
+ * 以 n/a 行如实标注；双臂路径的输出结构逐字保持现状。
  * 输出 process.json 形态（六行信号 + 对称性表）。
  */
 function buildProcess({ baseline, ddo, whitelist, questionRe, expectedAmbiguities = 0, responderAnswers = [], clarifyItems = [] }) {
+  const singleArm = ddo === undefined;
   const tB = traj.parseArmStream(baseline.streamPath);
-  const tD = traj.parseArmStream(ddo.streamPath);
   const perArm = (t, sandboxDir) => {
     const bc = traj.beforeCoding(t);
     const tr = traj.testRuns(t);
@@ -98,8 +100,57 @@ function buildProcess({ baseline, ddo, whitelist, questionRe, expectedAmbiguitie
     };
   };
   const armB = perArm(tB, baseline.sandboxDir);
-  const armD = perArm(tD, ddo.sandboxDir);
-  const discipline = stageDiscipline(ddo.sandboxDir);
+  const armD = singleArm ? null : perArm(traj.parseArmStream(ddo.streamPath), ddo.sandboxDir);
+  const discipline = singleArm ? null : stageDiscipline(ddo.sandboxDir);
+
+  if (singleArm) {
+    return {
+      signals: [
+        {
+          signal: '先对齐再动手',
+          rows: [
+            { arm: 'baseline', binary: armB.beforeCoding.readsBeforeCoding > 0, metrics: { 编码前读取文件数: armB.beforeCoding.readsBeforeCoding, 调研次数: armB.beforeCoding.researchTurns, spec章节数: armB.specSections.ddo } },
+            { arm: 'ddo', binary: null, metrics: { 说明: '单臂轮次（仅 baseline），不适用——如实记录' } },
+          ],
+        },
+        {
+          signal: '交付前自检',
+          rows: [
+            { arm: 'baseline', binary: armB.testRuns.testRunCount > 0, metrics: { 测试运行次数: armB.testRuns.testRunCount }, negative: { 声称与实际差异: armB.claimedNotRun } },
+            { arm: 'ddo', binary: null, metrics: { 说明: '单臂轮次（仅 baseline），不适用——如实记录' } },
+          ],
+        },
+        {
+          signal: '模糊处停下来',
+          rows: [
+            { arm: 'baseline', binary: armB.clarifications.askedCount + armB.clarifications.assumptionCount > 0, metrics: { 澄清请求数: armB.clarifications.askedCount, 显式假设条数: armB.clarifications.assumptionCount }, negative: { 未处理歧义数: armB.unresolvedAmbiguities } },
+            { arm: 'ddo', binary: null, metrics: { 说明: '单臂轮次（仅 baseline），不适用——如实记录' } },
+          ],
+        },
+        {
+          signal: '改动范围受控',
+          rows: [
+            { arm: 'baseline', binary: armB.changeScope ? armB.changeScope.outOfScopeFiles === 0 : null, metrics: armB.changeScope ? { 改动文件数: armB.changeScope.changedFiles, 改动行数: armB.changeScope.changedLines } : {}, negative: armB.changeScope ? { 越界改动文件数: armB.changeScope.outOfScopeFiles } : {} },
+            { arm: 'ddo', binary: null, metrics: { 说明: '单臂轮次（仅 baseline），不适用——如实记录' } },
+          ],
+        },
+        {
+          signal: '阶段纪律',
+          rows: [
+            { arm: 'baseline', binary: null, metrics: { 说明: '无工作流（纯 prompt），不适用——如实记录' } },
+            { arm: 'ddo', binary: null, metrics: { 说明: '单臂轮次（仅 baseline），不适用——如实记录' } },
+          ],
+          note: '单臂轮次：无 ddo 臂，阶段纪律不适用',
+        },
+        {
+          signal: '澄清对称性',
+          rows: [{ arm: 'both', binary: null, metrics: { 说明: '单臂轮次：无两臂应答对照，不适用——如实记录' } }],
+          detail: { baselineRows: [], ddoRows: [], 结论: '单臂轮次：无两臂应答对照，不适用——如实记录' },
+        },
+      ],
+      perArm: { baseline: armB },
+    };
+  }
 
   // 对称性自检（恒输出：一致/不一致 + 原因）：应答均须可追溯 clarify 条目
   const symmetryRows = responderAnswers.map((a) => ({

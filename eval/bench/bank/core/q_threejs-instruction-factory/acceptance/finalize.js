@@ -166,33 +166,49 @@ function finalizeArm(root, round, question, arm) {
   };
 }
 
-function finalize(roundDir, outputDir) {
+function finalize(roundDir, outputDir, opts = {}) {
   const root = fs.realpathSync(roundDir);
   const round = json(read(root, 'round.json'));
   requireThat(text(round.roundId) && path.basename(root) === round.roundId && typeof round.dryRun === 'boolean' && round.finishedAt && Array.isArray(round.tasks) && round.tasks.includes(qName), 'Not a finished instruction-factory round');
   const questions = (round.questions || []).filter(q => q.qName === qName);
   requireThat(questions.length === 1 && questions[0].form === 'page' && questions[0].pageEvidence === 'hybrid-v1', 'Round question contract mismatch');
   const q = questions[0];
-  const arms = Object.fromEntries(['baseline','ddo'].map(arm => [arm, finalizeArm(root, round, q, arm)]));
-  requireThat(!arms.baseline.visual.anonymousId || arms.baseline.visual.anonymousId !== arms.ddo.visual.anonymousId, 'Anonymous frame IDs must be distinct');
+  // 臂表派生（单臂评测支持）：round.arms 缺省 = 双臂（旧轮次兼容）；仅放行 baseline 子集
+  const armKeys = Array.isArray(round.arms) && round.arms.length ? round.arms : ['baseline', 'ddo'];
+  requireThat(armKeys.includes('baseline') && (armKeys.length === 1 || armKeys.includes('ddo')), 'Unsupported arms contract');
+  const singleArm = !armKeys.includes('ddo');
+  const arms = Object.fromEntries(armKeys.map(arm => [arm, finalizeArm(root, round, q, arm)]));
+  if (!singleArm) {
+    requireThat(!arms.baseline.visual.anonymousId || arms.baseline.visual.anonymousId !== arms.ddo.visual.anonymousId, 'Anonymous frame IDs must be distinct');
+  }
   const reasons = [];
   if (round.dryRun) reasons.push('fixture');
   if (Object.values(arms).some(x => x.delivery !== 'completed' || x.capture !== 'captured')) reasons.push('delivery-or-capture-incomplete');
-  if (!arms.baseline.environment || !equal(arms.baseline.environment, arms.ddo.environment)) reasons.push('environment-mismatch-or-unverified');
-  const bModel = q.arms?.baseline?.resolvedModel, dModel = q.arms?.ddo?.resolvedModel;
-  if (round.modelMismatch || !text(bModel) || bModel !== dModel) reasons.push('actual-model-mismatch-or-unverified');
-  if (!round.profile?.dimensions?.symmetry || !q.symmetry?.结论?.startsWith('一致（')) reasons.push('clarification-asymmetry-or-unverified');
+  if (!singleArm) {
+    if (!arms.baseline.environment || !equal(arms.baseline.environment, arms.ddo.environment)) reasons.push('environment-mismatch-or-unverified');
+    const bModel = q.arms?.baseline?.resolvedModel, dModel = q.arms?.ddo?.resolvedModel;
+    if (round.modelMismatch || !text(bModel) || bModel !== dModel) reasons.push('actual-model-mismatch-or-unverified');
+    if (!round.profile?.dimensions?.symmetry || !q.symmetry?.结论?.startsWith('一致（')) reasons.push('clarification-asymmetry-or-unverified');
+  }
   if (Object.values(arms).some(x => !x.score)) reasons.push('full-evidence-incomplete');
   const status = round.dryRun ? 'fixture' : Object.values(arms).every(x => x.score) ? 'complete' : 'pending';
   const result = { version:1, roundId:round.roundId, qName, caseId:sample.caseId, status, arms,
-    comparison: { status: reasons.length ? 'not-comparable' : 'single-observation', reasons, causalGain: 'not-established',
-      ...(!reasons.length ? { observedDifference: arms.ddo.counts.pass - arms.baseline.counts.pass } : {}),
-    },
+    singleArm,
+    comparison: singleArm
+      ? { status: 'single-arm-observation', reasons, causalGain: 'not-established' }
+      : { status: reasons.length ? 'not-comparable' : 'single-observation', reasons, causalGain: 'not-established',
+        ...(!reasons.length ? { observedDifference: arms.ddo.counts.pass - arms.baseline.counts.pass } : {}),
+      },
   };
   const target = path.resolve(outputDir);
   const parent = fs.realpathSync(path.dirname(target));
   const resolved = path.join(parent, path.basename(target));
-  requireThat(!within(root, resolved) && !!path.relative(root, resolved), 'Review output must be outside the raw round');
+  if (opts.inRoundOutput) {
+    // 编排器内聚调用（单臂评测支持）：结算落轮次内 <q>/review/（父目录须已存在，wx 幂等）
+    requireThat(within(root, resolved), 'In-round review output must stay inside the raw round');
+  } else {
+    requireThat(!within(root, resolved) && !!path.relative(root, resolved), 'Review output must be outside the raw round');
+  }
   fs.mkdirSync(resolved);
   fs.writeFileSync(path.join(resolved, 'review-result.json'), JSON.stringify(result,null,2)+'\n', { flag: 'wx' });
   const lines = ['# 指令工厂｜复核摘要', '', `- 轮次：${round.roundId}`, `- 状态：${status === 'fixture' ? '验证桩，不是正式模型成绩' : status}`, '', '| 臂 | 交付 / 取证 | 规格 | 静帧 |', '|---|---|---|---|'];

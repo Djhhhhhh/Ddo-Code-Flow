@@ -2,7 +2,10 @@
 
 ## `hybrid-v1` 页面题
 
-核心 `card`、`summary` 只展示明确标注的自动子集或缺证状态，图按题目命名空间保存。平台 `draft`、`sheet`、`wechat`、`xiaohongshu` 拒绝含混合题的轮次；不要忽略混合题后把平台输出当全量报告。请用 `bank/core/q_threejs-instruction-factory/acceptance/finalize.js <roundDir> <newOutputDir>` 做复核，再按所需媒介另做报告。传统题命令不变。
+核心 `card`、`summary` 只展示明确标注的自动子集或缺证状态，图按题目命名空间保存。
+
+- **双臂轮次**（`round.arms` 缺省或含 `ddo`）：平台 `draft`、`sheet`、`wechat`、`xiaohongshu` 拒绝含混合题的轮次；不要忽略混合题后把平台输出当全量报告。请用 `bank/core/q_threejs-instruction-factory/acceptance/finalize.js <roundDir> <newOutputDir>` 做复核，再按所需媒介另做报告。传统题命令不变。
+- **单臂轮次**（`round.arms = ["baseline"]`）：`run` 在核心集发布后自动执行 agent 复核（2 次独立会话）并调用 finalize 结算（产物见 §2 `<q>/review/`）；`draft` 与 `wechat` 放行渲染（消费 §5.2 的 hybrid 数据投影），`sheet`、`xiaohongshu` 维持拒绝。复核失败可 `cli.js review --round <轮次Id>` 兜底重入。
 
 > 本文件是评测报告层输入与产物契约的**唯一事实源**（issue #94 DEC-7；#100 跟进定位重构）。报告任务
 > （`atom-tasks/report-align|draft|sheet|wechat|xiaohongshu`）与编排器文档一律**引用**本文件，不复制字段口径。
@@ -15,11 +18,12 @@
 
 | 输入 | 字段口径 |
 |---|---|
-| `runs/<roundId>/round.json` | `model`（展示标签，可空）/ `resolvedModel`（回执解析的真实模型，可空）/ `questions[].qName`·`form`·`track`（旧轮次为 `trackHint`，兼容读取）/ `tasks[]`（题数来源）/ `dryRun` |
+| `runs/<roundId>/round.json` | `model`（展示标签，可空）/ `resolvedModel`（回执解析的真实模型，可空）/ `arms`（**缺省 = `["baseline","ddo"]` 双臂**；`["baseline"]` = 单臂——渲染列头、对照量与声明的臂模式依据）/ `questions[].qName`·`form`·`track`（旧轮次为 `trackHint`，兼容读取）/ `tasks[]`（题数来源）/ `dryRun` |
 | `runs/<roundId>/report-brief.json` | 报告对齐稿（`brief` 子命令生成/人工修改）：`subject`（`model`=被测模型能力为主体，工作流=方法；`workflow`=工作流收益为主体）、`angle`/`audience`/`coreQuestion`/`tone`。渲染器消费定位文案；字段口径单源 = `src/report/brief.js` |
 | `runs/<roundId>/<q>/metrics/result.json` | `baseline`·`ddo` 的 `ok/pass/total`（page 题达标率；`ok=false` 渲染「失败」）；`delta.结果层`（逐字保留）；`raw.<arm>.checks[]`（逐项探针：`id/pass/actual/expected`——draft 逐项表与分类小计来源）；`raw.<arm>.page`（交付页路径，GIF 录制输入） |
 | `runs/<roundId>/<q>/metrics/process.json` | `signals[].signal`·`rows[].arm/binary/metrics/negative`（过程信号，draft 过程表与 F3 process 页来源） |
-| `runs/<roundId>/<q>/metrics/token.json` | `groups[].key`（`baseline`/`ddo`）· `total_tokens`（短格式 `fmtK` 呈现，同模型内对照）；`calls`/`input_tokens`/`output_tokens`/`cache_fields.total`（成本全景） |
+| `runs/<roundId>/<q>/metrics/token.json` | `groups[].key`（`baseline`/`ddo`；单臂轮次仅 `baseline` 组）· `total_tokens`（短格式 `fmtK` 呈现，同模型内对照）；`calls`/`input_tokens`/`output_tokens`/`cache_fields.total`（成本全景） |
+| `runs/<roundId>/<q>/review/review-result.json` | hybrid 题复核结算（单臂轮次由 `run` 自动产出；`review` 子命令可重入）：`status`（fixture/pending/complete）· `arms.<arm>.counts/score/delivery/capture` · `comparison.status`（单臂恒 `single-arm-observation`）。wechat/draft 的 hybrid 数据投影来源；缺失时渲染如实标「复核未结算」 |
 | `runs/<roundId>/<q>/report/<arm>/shots/*` | 页面题展示资产：`*.png`（initial/rotated/narrow 等）与 `demo.gif`（report 阶段录制，缓存复用；缺省回退 PNG） |
 | 题包 `bank/**/qpack.json`（经 `sandboxLib.resolvePack`/`readQpack`） | `title`（展示标题与字数截断基准）、`meta.expectedBehaviors`（card 对照表行来源） |
 | `eval-result.json`（ddo run 的 runDir 产物） | **任务侧定位与核对输入**：`round_id`/`publish_dir`/`questions`。`report` 子命令不依赖（签名保持 `--form --round`） |
@@ -32,7 +36,7 @@
 reports/<roundId>/
 ├── summary.md                     # 核心集（run 恒产）：平铺总览表 + 对称性 + 适用边界 + 声明
 ├── card-<q>.md                    # 核心集（run 恒产）：直观区 + 量化区 + token + 预期行为对照 + 声明
-├── <arm>/shots/                   # 核心集截图资产（card 相对链接）
+├── <arm>/shots/                   # 核心集截图资产（card 相对链接；单臂轮次仅 baseline/）
 └── report-<form>/                 # 平台物料（report 子命令产出；历史轮次既有文件只读）
     ├── draft-<roundId>.md + shots/<q>/<arm>/*                                # F0 审阅底稿（完整数据/打分标准/附录A文案/附录B平台说明）
     ├── sheet.html / sheet.png / shots/<q>/<arm>/*                            # F1 快览大图（1080 宽，高自适应；每题含分类小计行）
@@ -46,6 +50,10 @@ reports/<roundId>/
 GIF 产物：`runs/<roundId>/<q>/report/<arm>/shots/demo.gif`（录制缓存，`wechat|xiaohongshu` 形式渲染时
 按需生成；`BENCH_SKIP_GIF=1` 或 ffmpeg 缺失时跳过并回退 PNG，notes 如实记录）。
 
+runs 侧另有两类复核产物（单臂 hybrid 轮次）：`runs/<roundId>/<q>/report/<arm>/manual-review.json`、
+`visual-review.json`（agent 复核原始产物，finalize 的输入）与 `runs/<roundId>/<q>/review/`
+（`review-result.json` + `review-summary.md`，finalize 结算输出）。
+
 不变式：`run` 结束后 `summary.md` 与全部 `card-<q>.md` 必在（eval-run 送审链依赖，不可断）；
 `report` 子命令对既有文件不修改不删除，新增仅落 `report-<form>/` 子目录（幂等：同数据重跑产物一致）；
 平台文案唯一来源 = `src/report/forms.js` 的 `wechatCopyFor`/`noteBodyFor`（draft 附录A 为其逐字投影）。
@@ -53,7 +61,9 @@ GIF 产物：`runs/<roundId>/<q>/report/<arm>/shots/demo.gif`（录制缓存，`
 ## 3. 声明登记（不复制）
 
 固定声明三段（小样本[n 题参数化] / 诚实边界 / token 口径）唯一事实源 =
-`eval/bench/src/report/render.js` 的 `declarationsFor(n)`。模板（核心集与平台形式）、任务 prompt、
+`eval/bench/src/report/render.js` 的 `declarationsFor(n, { singleArm })`：双臂为对照口径
+（token 仅同模型 A/B 对照、ddo 更高是预期代价），单臂（`singleArm: true`）为绝对消耗口径
+（无对照倍率）；缓存与漏记两段两模式共用。模板（核心集与平台形式）、任务 prompt、
 README 一律引用本条登记，不得内嵌副本；题数 `n` 一律取轮次实际题数，不写死。
 
 ## 4. report / brief 入口用法与 exit 码
@@ -61,6 +71,7 @@ README 一律引用本条登记，不得内嵌副本；题数 `n` 一律取轮�
 ```
 node eval/bench/cli.js brief --round <轮次Id>                    # 对齐：生成/查看 report-brief.json（stdout=对齐五要素）
 node eval/bench/cli.js report --form <draft|sheet|wechat|xiaohongshu> --round <轮次Id>
+node eval/bench/cli.js review --round <轮次Id>                   # hybrid 复核兜底重入（单臂轮次；已存在复核文件跳过）
 ```
 
 | 通道 | 行为 |
@@ -72,6 +83,7 @@ node eval/bench/cli.js report --form <draft|sheet|wechat|xiaohongshu> --round <�
 | exit 2 | 用法错误：缺 `--form`/`--round`、`--form` 未注册（注册表 = `src/report/forms.js` `FORMS`，含 `draft`） |
 
 `brief` 子命令同表 exit 约定（stdout 为对齐五要素文本而非 JSON；`report-brief.json` 非法 → exit 1）。
+`review` 子命令：轮次不存在 → exit 1；无 hybrid 题 → exit 1（如实说明）；复核会话失败 → exit 1 并逐臂列出失败原因（已写盘的复核文件保留，重入跳过）。
 
 `skipped` 语义：该形式主产物（PNG）全部未产出时 `true`（wechat 的 HTML、xhs 的 note.md 仍如实列入
 outputs）；部分跳过 → `skipped: false` + notes 逐项记录。字数硬限（xhs 标题 ≤20 等）由渲染器确定性
@@ -139,3 +151,17 @@ outputs）；部分跳过 → `skipped: false` + notes 逐项记录。字数硬�
 | `inputs`（可选） | 来源摘要：`alignment`（对齐稿状态）/ `draft`（底稿文件名）/ `contractRevision`（本节 revision）/ `round`（与 round_id 一致） |
 
 不记录秘密、不复制完整评测原始数据；不把「已生成」写成「已上传/已发布」。
+
+### 5.7 单臂与 hybrid 变体（单臂评测支持）
+
+仅适用 `round.arms = ["baseline"]` 的轮次；层次顺序、粘贴安全、尺寸分段（§5.3/§5.4）与异常口径（§5.5）不变，变体只改数据投影与措辞：
+
+| 区块 | 单臂传统题 | 单臂 hybrid 题 |
+|---|---|---|
+| kicker/封面 | 「单臂能力画像」（封面单数区：baseline 读数 + 机器子集/复核标签位；首要发现整块不渲染） | 同左；读数 = 机器自动子集，标签注明「机器子集 · agent 复核」 |
+| ① 传播结论 | baseline 结果层读数 + 定位锚；措辞「单臂观察」，无对照话术 | 机器自动子集读数 + 复核结算读数（`review-result` score；未结算写状态行，不推断） |
+| ② 代表性证据 | 固定顺序不变：单臂读数卡 → 分类小计（单列）→ 过程信号（单列）→ 成本（单臂绝对值）→ 视觉资产（单臂） | 机器子集读数卡 → 复核结算摘要（counts + reviewer 身份 `agent:<model>`）→ hybrid 截图（题包 `evidence.json slots` 动态机位，标签单源题包）→ token → 过程信号 |
+| ③ 诚实边界 | 固定声明（`declarationsFor(n,{singleArm:true})`）+ 动态行「单臂轮次：无 A/B 对照，不呈现方法增益」 | 另加「复核执行者 = agent（非人工），判定与证据链经 finalize 校验」；复核未结算如实列出 |
+
+- 双臂对照衍生量（Δ 方向符 ▲▼◆、token 倍率 ×N、coverFinding）在单臂轮次一律不渲染，不以占位符凑格式。
+- `wechatCopyFor` 单臂变体文案与渲染器同源（`forms.js` 单一来源，draft 附录A 自动投影）。

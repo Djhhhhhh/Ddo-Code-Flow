@@ -24,8 +24,11 @@ function readProbe(reportDir) {
   return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : { error: 'probe.json 缺失（探针未跑或失败）' };
 }
 
-/** 结果层总装：两臂对照 + 按题 Δ（不做加权总分）。 */
+/** 结果层总装：两臂对照 + 按题 Δ（不做加权总分）。
+ *  ddoOut 为 undefined 时进入单臂形态（arms=['baseline']）：结果 JSON 不写 ddo 键，
+ *  delta 为 baseline 读数本身（无对照语义），双臂路径的字符串与结构逐字保持现状。 */
 function buildResult({ kind, baselineOut, ddoOut, pageEvidence, dryRun }) {
+  const singleArm = ddoOut === undefined;
   if (kind === 'page' && pageEvidence === 'hybrid-v1') {
     const pick = (o) => {
       const complete = o?.hybrid?.version === 1 && o.hybrid.machineComplete === true && !o.error &&
@@ -34,6 +37,13 @@ function buildResult({ kind, baselineOut, ddoOut, pageEvidence, dryRun }) {
         : { ok: false, status: o?.hybrid?.status || o?.status || 'not-observed', reason: o?.error };
     };
     const b = pick(baselineOut);
+    if (singleArm) {
+      return {
+        kind, scope: 'machine-only', dryRun: !!dryRun, baseline: b,
+        delta: { 结果层: `${dryRun ? '测试桩链路；' : ''}${b.ok ? `自动子集 ${b.pass}/${b.total}（单臂）；完整规格待复核` : '自动子集未完成取证（单臂）；完整规格待复核'}` },
+        raw: { baseline: baselineOut },
+      };
+    }
     const d = pick(ddoOut);
     const comparable = b.ok && d.ok && b.total === d.total && baselineOut.hybrid.environment &&
       JSON.stringify(baselineOut.hybrid.environment) === JSON.stringify(ddoOut.hybrid.environment);
@@ -59,6 +69,17 @@ function buildResult({ kind, baselineOut, ddoOut, pageEvidence, dryRun }) {
     };
   };
   const b = pick(baselineOut);
+  if (singleArm) {
+    return {
+      kind,
+      baseline: b,
+      delta: {
+        结果层: b.ok ? (kind === 'page' ? `${b.pass}/${b.total}（单臂）` : `验收 ${b.acceptance}；回归 ${b.regression}（单臂）`) : '结果层失败（baseline 臂，单臂）',
+        note: '单臂轮次：结果层为 baseline 读数本身，无对照 Δ',
+      },
+      raw: { baseline: baselineOut },
+    };
+  }
   const d = pick(ddoOut);
   return {
     kind,

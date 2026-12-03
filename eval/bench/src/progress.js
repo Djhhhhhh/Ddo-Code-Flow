@@ -55,9 +55,12 @@ function scanTurns({ file, offset = 0 }) {
   return { offset: offset + Buffer.byteLength(committed, 'utf8'), turns };
 }
 
-/** 轮次开始公告（G1：roundId / roundDir / 题单 / 臂超时）。 */
-function renderRoundStart({ roundId, roundDir, tasks, armTimeoutMin }) {
-  return `[轮次开始] roundId=${roundId} roundDir=${roundDir} 题单=${tasks.join(',')}（${tasks.length} 题）臂超时=${armTimeoutMin} 分钟`;
+/** 轮次开始公告（G1：roundId / roundDir / 题单 / 臂超时 / 臂模式）。arms 缺省 = 双臂。 */
+function renderRoundStart({ roundId, roundDir, tasks, armTimeoutMin, arms }) {
+  const armMode = Array.isArray(arms) && arms.length && !arms.includes('ddo')
+    ? '单臂（仅 baseline）'
+    : '双臂 A/B';
+  return `[轮次开始] roundId=${roundId} roundDir=${roundDir} 臂模式=${armMode} 题单=${tasks.join(',')}（${tasks.length} 题）臂超时=${armTimeoutMin} 分钟`;
 }
 
 /** 轮末清单（G1：逐题 Δ 原样，含无差异/负增益）。 */
@@ -67,10 +70,12 @@ function renderRoundEnd({ questions, summaryPath }) {
 }
 
 /** 单题心跳：60s 定时器增量扫描 + stderr 心跳行 + 超时前 5 分钟预警（每题至多一次）。
- *  dry-run 由调用方直接 tick()（同步驱动）；真实模式 start()/stop() 包裹双臂执行。 */
-function createHeartbeat({ progress, arms, qLabel, qIndex, qTotal, timeoutMin, startedAtMs }) {
-  const offsets = { baseline: 0, ddo: 0 };
-  const turns = { baseline: [], ddo: [] };
+ *  armKeys 缺省 = ['baseline','ddo']（双臂，行为不变）；单臂传 ['baseline']。
+ *  dry-run 由调用方直接 tick()（同步驱动）；真实模式 start()/stop() 包裹臂执行。 */
+function createHeartbeat({ progress, arms, qLabel, qIndex, qTotal, timeoutMin, startedAtMs, armKeys = ['baseline', 'ddo'] }) {
+  const offsets = {}; const turns = {};
+  for (const arm of armKeys) { offsets[arm] = 0; turns[arm] = []; }
+  const singleArm = !armKeys.includes('ddo');
   const state = { warned: false, degraded: false };
   let timer = null;
 
@@ -78,8 +83,9 @@ function createHeartbeat({ progress, arms, qLabel, qIndex, qTotal, timeoutMin, s
   const remainingMin = () => timeoutMin - elapsedMin();
 
   function scanAll() {
-    const fresh = { baseline: [], ddo: [] };
-    for (const arm of ['baseline', 'ddo']) {
+    const fresh = {};
+    for (const arm of armKeys) fresh[arm] = [];
+    for (const arm of armKeys) {
       try {
         const r = scanTurns({ file: arms[arm], offset: offsets[arm] });
         offsets[arm] = r.offset;
@@ -94,7 +100,7 @@ function createHeartbeat({ progress, arms, qLabel, qIndex, qTotal, timeoutMin, s
   }
 
   function heartbeatLine(fresh) {
-    const done = ['baseline', 'ddo']
+    const done = armKeys
       .filter((a) => fresh[a].length)
       .map((a) => {
         const t = fresh[a][fresh[a].length - 1];
@@ -103,7 +109,7 @@ function createHeartbeat({ progress, arms, qLabel, qIndex, qTotal, timeoutMin, s
     if (!done.length) return;
     const remaining = Math.max(0, Math.round(remainingMin()));
     process.stderr.write(
-      `[心跳] 评测进行中：题 ${qIndex}/${qTotal}（${qLabel}）双臂已运行 ${Math.round(elapsedMin())} 分钟——${done.join('，')}；距 ${timeoutMin} 分钟超时还有 ${remaining} 分钟。\n`,
+      `[心跳] 评测进行中：题 ${qIndex}/${qTotal}（${qLabel}）${singleArm ? '单臂' : '双臂'}已运行 ${Math.round(elapsedMin())} 分钟——${done.join('，')}；距 ${timeoutMin} 分钟超时还有 ${remaining} 分钟。\n`,
     );
   }
 
@@ -111,17 +117,17 @@ function createHeartbeat({ progress, arms, qLabel, qIndex, qTotal, timeoutMin, s
     if (state.warned || remainingMin() > WARNING_BEFORE_MIN) return;
     state.warned = true;
     process.stderr.write(
-      `[预警] 题 ${qIndex}/${qTotal}（${qLabel}）距 ${timeoutMin} 分钟超时不足 ${WARNING_BEFORE_MIN} 分钟（双臂执行中）——超时臂将判「不可比」。\n`,
+      `[预警] 题 ${qIndex}/${qTotal}（${qLabel}）距 ${timeoutMin} 分钟超时不足 ${WARNING_BEFORE_MIN} 分钟（${singleArm ? '单臂' : '双臂'}执行中）——${singleArm ? '超时该题结果层判失败' : '超时臂将判「不可比」'}。\n`,
     );
-    for (const arm of ['baseline', 'ddo']) {
+    for (const arm of armKeys) {
       progress.emit('arm-turn', { q: qLabel, arm, detail: { warning: true, remainingMin: Math.max(0, Number(remainingMin().toFixed(2))) } });
     }
   }
 
   function tick() {
     const fresh = scanAll();
-    for (const arm of ['baseline', 'ddo']) for (const t of fresh[arm]) progress.emit('arm-turn', { q: qLabel, arm, detail: { turn: t.turn, subtype: t.subtype } });
-    if (fresh.baseline.length || fresh.ddo.length) heartbeatLine(fresh);
+    for (const arm of armKeys) for (const t of fresh[arm]) progress.emit('arm-turn', { q: qLabel, arm, detail: { turn: t.turn, subtype: t.subtype } });
+    if (armKeys.some((a) => fresh[a].length)) heartbeatLine(fresh);
     checkWarning();
   }
 
