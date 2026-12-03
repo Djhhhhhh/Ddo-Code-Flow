@@ -17,34 +17,44 @@ const CATEGORY_NAMES = {
 
 const catOf = (id) => CATEGORY_NAMES[String(id).trim()[0].toUpperCase()] || '其他';
 
-/** 两臂逐项 checks → 分类小计行 [{cat, label, b, d}]（按首个出现顺序）。 */
-function subtotalsOf(checks) {
-  const b = checks.baseline || []; const d = checks.ddo || [];
+/** 两臂逐项 checks → 分类小计行 [{cat, label, b, d?}]（按首个出现顺序）。
+ *  opts.singleArm = true 时只产 b 列（不写 d），单臂读数语义。 */
+function subtotalsOf(checks, opts = {}) {
+  const singleArm = !!opts.singleArm;
+  const b = checks.baseline || []; const d = singleArm ? [] : (checks.ddo || []);
   const ids = [...new Set([...b, ...d].map((c) => String(c.id).trim()[0].toUpperCase()))]
     .sort();
   return ids.map((p) => {
     const inCat = (arr) => arr.filter((c) => String(c.id).trim()[0].toUpperCase() === p);
     const bc = inCat(b); const dc = inCat(d);
     const fmt = (arr, all) => `${all ? arr.filter((c) => c.pass).length : '—'}/${arr.length || '—'}`;
-    return { cat: p, label: catOf(p), b: fmt(bc, true), d: fmt(dc, true) };
+    return singleArm
+      ? { cat: p, label: catOf(p), b: fmt(bc, true) }
+      : { cat: p, label: catOf(p), b: fmt(bc, true), d: fmt(dc, true) };
   });
 }
 
-/** process.json signals → 行 [{signal, b, d, detail}]（detail 摘两臂 metrics 键值）。 */
-function processRowsOf(processJson) {
+/** process.json signals → 行 [{signal, b, d?, detail}]（detail 摘各臂 metrics 键值；单臂只摘 baseline）。 */
+function processRowsOf(processJson, opts = {}) {
+  const singleArm = !!opts.singleArm;
   return (processJson.signals || []).map((s) => {
     const row = (arm) => s.rows.find((r) => r.arm === arm) || {};
     const detail = (r) => Object.entries(r.metrics || {}).map(([k, v]) => `${k}=${v}`).join(' · ')
       + (r.negative ? `；负向{${Object.entries(r.negative).map(([k, v]) => `${k}=${v}`).join(' · ')}}` : '');
-    return { signal: s.signal, b: row('baseline').binary, d: row('ddo').binary, detail: `${detail(row('baseline'))} ｜ ${detail(row('ddo'))}` };
+    return singleArm
+      ? { signal: s.signal, b: row('baseline').binary, detail: detail(row('baseline')) }
+      : { signal: s.signal, b: row('baseline').binary, d: row('ddo').binary, detail: `${detail(row('baseline'))} ｜ ${detail(row('ddo'))}` };
   });
 }
 
 const yn = (v) => (v === true ? '✓' : v === false ? '✗' : '—');
 const kfmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : '—');
 
-/** 渲染审阅底稿 md。ctx = { round, brief, pageQs, created }。 */
+/** 渲染审阅底稿 md。ctx = { round, brief, pageQs, created }。round.arms=['baseline'] 单臂时列头/读数按臂表，
+ *  hybrid 题以「机器子集 + 复核结算」章节呈现（复核链留痕）。 */
 function renderDraft({ round, brief, pageQs }) {
+  const ARMS = Array.isArray(round.arms) && round.arms.length ? round.arms : ['baseline', 'ddo'];
+  const singleArm = !ARMS.includes('ddo');
   const L = [];
   L.push(`# 模型快速评测 · 审阅底稿 · ${round.roundId}`, '',
     '> 本稿是平台物料的上游审阅件：先审改对齐（report-brief.json）与本稿文案，再渲染平台形式。',
@@ -58,58 +68,97 @@ function renderDraft({ round, brief, pageQs }) {
   L.push('## 1 轮次概览', '',
     `| 项 | 值 |`, `| --- | --- |`,
     `| 模型 | ${round.modelLabel} |`,
+    `| 臂模式 | ${singleArm ? '单臂（仅 baseline，无对照）' : '双臂 A/B'} |`,
     `| 题数 | ${round.taskCount}（页面题 ${pageQs.length}） |`,
     `| 轮次 | ${round.roundId}${round.dryRun ? ' · dry-run' : ''} |`, '');
 
   for (const q of pageQs) {
     const t = trendOf(q.delta);
-    L.push(`## 2 ${q.qName} · ${q.title}`, '',
-      `结果层：纯 prompt **${q.baselineRate}** · + Ddo **${q.ddoRate}** · Δ \`${q.delta || '（结果层关闭）'}\` ${t ? t.glyph : ''}`, '',
-      `FPS（探针实测）：${q.fps && q.fps.baseline} / ${q.fps && q.fps.ddo}`, '');
+    const isHybrid = !!q.hybrid;
+    if (isHybrid) {
+      const rv = q.hybrid;
+      L.push(`## 2 ${q.qName} · ${q.title}（hybrid-v1）`, '',
+        `机器自动子集：baseline **${q.baselineRate}**（非完整规格）`, '',
+        `复核结算：**${rv.reviewScore || (rv.reviewStatus === 'not-reviewed' ? '未结算（review-result 缺失）' : `待结算（${rv.reviewStatus}）`)}** · 状态 ${rv.reviewStatus}${rv.comparison ? ` · comparison=${rv.comparison}` : ''}`, '');
+      if (rv.reviewCounts) {
+        L.push('### 复核计数（finalize 结算，单臂观察口径）', '',
+          `通过 ${rv.reviewCounts.pass} · 失败 ${rv.reviewCounts.fail} · 未取证 ${rv.reviewCounts['not-observed']} · 复核者 ${rv.reviewer || 'agent（未标注）'}`, '');
+      }
+      L.push('### 复核链留痕', '',
+        `- 复核产物：runs/${round.roundId}/${q.qName}/report/baseline/{manual-review.json,visual-review.json,manual-review.pass1.json,visual-row.json}`,
+        `- 结算产物：runs/${round.roundId}/${q.qName}/review/{review-result.json,review-summary.md}`,
+        `- 身份口径：复核执行者为 agent（两次独立会话），判定与证据链经题包 finalize.js 校验`, '');
+    } else {
+      L.push(`## 2 ${q.qName} · ${q.title}`, '',
+        singleArm
+          ? `结果层：baseline 读数 **${q.baselineRate}** · \`${q.delta || '（结果层关闭）'}\`（单臂，无对照 Δ）`
+          : `结果层：纯 prompt **${q.baselineRate}** · + Ddo **${q.ddoRate}** · Δ \`${q.delta || '（结果层关闭）'}\` ${t ? t.glyph : ''}`, '',
+        `FPS（探针实测）：${q.fps && q.fps.baseline}${singleArm ? '' : ` / ${q.fps && q.fps.ddo}`}`, '');
+    }
 
     const byId = (arr) => new Map((arr || []).map((c) => [String(c.id), c]));
-    const bMap = byId(q.checks && q.checks.baseline); const dMap = byId(q.checks && q.checks.ddo);
-    const ids = [...new Set([...(q.checks ? q.checks.baseline : []), ...(q.checks ? q.checks.ddo : [])].map((c) => String(c.id)))];
-    L.push('### 逐项探针', '', '| # | 分类 | 判据（expected） | 纯 prompt | + Ddo | 实测（未过侧摘录） |', '| --- | --- | --- | --- | --- | --- |');
-    for (const id of ids) {
-      const bc = bMap.get(id); const dc = dMap.get(id);
-      const loser = bc && dc ? (!bc.pass ? bc : !dc.pass ? dc : null) : (bc || dc);
-      L.push(`| ${id} | ${catOf(id)} | ${((bc || dc) || {}).expected || ''} | ${yn(bc && bc.pass)} | ${yn(dc && dc.pass)} | ${loser && !loser.pass ? String(loser.actual).slice(0, 80) : ''} |`);
+    const bMap = byId(q.checks && q.checks.baseline); const dMap = singleArm ? new Map() : byId(q.checks && q.checks.ddo);
+    const ids = [...new Set([...(q.checks ? q.checks.baseline : []), ...(singleArm || !q.checks ? [] : q.checks.ddo)].map((c) => String(c.id)))];
+    if (ids.length) {
+      L.push('### 逐项探针', '',
+        singleArm ? '| # | 分类 | 判据（expected） | baseline | 实测（未过侧摘录） |' : '| # | 分类 | 判据（expected） | 纯 prompt | + Ddo | 实测（未过侧摘录） |',
+        singleArm ? '| --- | --- | --- | --- | --- |' : '| --- | --- | --- | --- | --- | --- |');
+      for (const id of ids) {
+        const bc = bMap.get(id); const dc = dMap.get(id);
+        const loser = bc && dc ? (!bc.pass ? bc : !dc.pass ? dc : null) : (bc || dc);
+        L.push(singleArm
+          ? `| ${id} | ${catOf(id)} | ${((bc || dc) || {}).expected || ''} | ${yn(bc && bc.pass)} | ${loser && !loser.pass ? String(loser.actual).slice(0, 80) : ''} |`
+          : `| ${id} | ${catOf(id)} | ${((bc || dc) || {}).expected || ''} | ${yn(bc && bc.pass)} | ${yn(dc && dc.pass)} | ${loser && !loser.pass ? String(loser.actual).slice(0, 80) : ''} |`);
+      }
+      L.push('');
+    } else if (isHybrid) {
+      L.push('### 逐项探针', '', '（hybrid 题逐项 M01–M24 判定经复核链落 review-result.json；本表以复核计数与留痕呈现）', '');
     }
-    L.push('');
 
-    L.push('### 分类小计', '', '| 类 | 分类 | 纯 prompt | + Ddo |', '| --- | --- | --- | --- |',
-      ...q.subtotals.map((s) => `| ${s.cat} | ${s.label} | ${s.b} | ${s.d} |`), '');
+    if ((q.subtotals || []).length) {
+      L.push('### 分类小计', '',
+        singleArm ? '| 类 | 分类 | baseline |' : '| 类 | 分类 | 纯 prompt | + Ddo |',
+        singleArm ? '| --- | --- | --- |' : '| --- | --- | --- | --- |',
+        ...q.subtotals.map((s) => (singleArm ? `| ${s.cat} | ${s.label} | ${s.b} |` : `| ${s.cat} | ${s.label} | ${s.b} | ${s.d} |`)), '');
+    }
 
-    L.push('### 过程信号', '', '| 信号 | 纯 prompt | + Ddo | 明细（两臂） |', '| --- | --- | --- | --- |',
-      ...q.processRows.map((r) => `| ${r.signal} | ${yn(r.b)} | ${yn(r.d)} | ${r.detail} |`), '');
+    if ((q.processRows || []).length) {
+      L.push('### 过程信号', '',
+        singleArm ? '| 信号 | baseline | 明细 |' : '| 信号 | 纯 prompt | + Ddo | 明细（两臂） |',
+        singleArm ? '| --- | --- | --- |' : '| --- | --- | --- | --- |',
+        ...q.processRows.map((r) => (singleArm ? `| ${r.signal} | ${yn(r.b)} | ${r.detail} |` : `| ${r.signal} | ${yn(r.b)} | ${yn(r.d)} | ${r.detail} |`)), '');
+    }
 
     const tf = q.tokenFull || {};
-    L.push('### Token 与调用（同模型内对照）', '', '| 指标 | 纯 prompt | + Ddo |', '| --- | --- | --- |',
-      `| 调用次数 | ${kfmt(tf.b && tf.b.calls)} | ${kfmt(tf.d && tf.d.calls)} |`,
-      `| input | ${kfmt(tf.b && tf.b.input)} | ${kfmt(tf.d && tf.d.input)} |`,
-      `| output | ${kfmt(tf.b && tf.b.output)} | ${kfmt(tf.d && tf.d.output)} |`,
-      `| total | ${kfmt(tf.b && tf.b.total)} | ${kfmt(tf.d && tf.d.total)} |`,
-      `| cache 命中 | ${kfmt(tf.b && tf.b.cache)} | ${kfmt(tf.d && tf.d.cache)} |`,
-      `| 倍率（ddo ÷ 基线 total） | — | ${q.tokenRatio || '—'} |`, '');
+    L.push(singleArm ? '### Token 与调用（单臂绝对消耗）' : '### Token 与调用（同模型内对照）', '',
+      singleArm ? '| 指标 | baseline |' : '| 指标 | 纯 prompt | + Ddo |',
+      singleArm ? '| --- | --- |' : '| --- | --- | --- |',
+      `| 调用次数 | ${kfmt(tf.b && tf.b.calls)}${singleArm ? '' : ` | ${kfmt(tf.d && tf.d.calls)}`} |`,
+      `| input | ${kfmt(tf.b && tf.b.input)}${singleArm ? '' : ` | ${kfmt(tf.d && tf.d.input)}`} |`,
+      `| output | ${kfmt(tf.b && tf.b.output)}${singleArm ? '' : ` | ${kfmt(tf.d && tf.d.output)}`} |`,
+      `| total | ${kfmt(tf.b && tf.b.total)}${singleArm ? '' : ` | ${kfmt(tf.d && tf.d.total)}`} |`,
+      `| cache 命中 | ${kfmt(tf.b && tf.b.cache)}${singleArm ? '' : ` | ${kfmt(tf.d && tf.d.cache)}`} |`,
+      ...(singleArm ? [] : [`| 倍率（ddo ÷ 基线 total） | — | ${q.tokenRatio || '—'} |`]), '');
 
     L.push('### 样式对照（截图/GIF，相对 report-draft/）', '');
-    for (const arm of ['baseline', 'ddo']) {
-      L.push(`- ${arm === 'baseline' ? '纯 prompt' : '+ Ddo'}：`);
-      for (const n of ['initial', 'rotated', 'narrow']) {
-        if (q.shotRel && q.shotRel[arm][n]) L.push(`  - ${n}: ${q.shotRel[arm][n]}`);
+    for (const arm of ARMS) {
+      L.push(`- ${arm === 'baseline' ? (singleArm ? 'baseline' : '纯 prompt') : '+ Ddo'}：`);
+      const slots = q.shotRel && q.shotRel[arm] ? Object.keys(q.shotRel[arm]) : [];
+      for (const n of slots) {
+        if (n === 'demo') continue;
+        if (q.shotRel[arm][n]) L.push(`  - ${n}: ${q.shotRel[arm][n]}`);
       }
-      if (q.shotRel && q.shotRel[arm].demo) L.push(`  - GIF: ${q.shotRel[arm].demo}（发布时以动图上传）`);
+      if (q.shotRel && q.shotRel[arm] && q.shotRel[arm].demo) L.push(`  - GIF: ${q.shotRel[arm].demo}（发布时以动图上传）`);
     }
     L.push('');
   }
 
   L.push('## 3 打分标准（怎么评的）', '',
-    '- 判定单元 = 探针项（每题逐项 id，自动读 DOM/场景实况，expected 即判据；两臂同一探针同一判据）。',
+    `- 判定单元 = 探针项（每题逐项 id，自动读 DOM/场景实况，expected 即判据；${singleArm ? '单臂读数' : '两臂同一探针同一判据'}）。`,
     `- 分类体系（id 前缀）：${Object.entries(CATEGORY_NAMES).map(([k, v]) => `${k}=${v}`).join('；')}。`,
-    '- 参考分层：题库 golden 样例分 reference（全过基准）与 flawed（缺陷对照），探针在两臂交付上执行同一判据；分层说明见各题 acceptance/CHECKS.md。',
-    '- 口径：不加权、不折总分；Δ 按题按指标呈现；结果层关闭或探针跳过时如实标注；小样本声明见文末。', '',
-    declarationsFor(round.taskCount), '');
+    '- 参考分层：题库 golden 样例分 reference（全过基准）与 flawed（缺陷对照），探针在交付上执行同一判据；分层说明见各题 acceptance/CHECKS.md。',
+    `- 口径：不加权、不折总分；${singleArm ? '单臂轮次无 Δ 对照，读数即结果' : 'Δ 按题按指标呈现'}；结果层关闭或探针跳过时如实标注；小样本声明见文末。${pageQs.some((q) => q.hybrid) ? 'hybrid 题完整规格判定经 agent 复核 + finalize 证据校验。' : ''}`, '',
+    declarationsFor(round.taskCount, { singleArm }), '');
 
   L.push('## 附录A 平台文案（与渲染器同源，逐字）', '');
   for (const q of pageQs) {
@@ -120,9 +169,9 @@ function renderDraft({ round, brief, pageQs }) {
   }
 
   L.push('## 附录B 各平台呈现说明', '',
-    '- F1 sheet（1080 宽快览 PNG）：轮级头（模型主题）→ 每题双臂截图列（initial/rotated/narrow）→ 分类小计 → 声明卡。存档/快速翻阅用。',
-    '- F2 wechat（封面 900×383 + 正文长图 900 宽）：封面为轮级模型主题；正文含结果层双卡、分类小计、过程与成本段、截图/GIF 对照、声明卡。粘贴安全（全内联、`<span leaf>`、无样式表）；GIF 在公众号编辑器以动图上传后替换占位图。',
-    '- F3 xiaohongshu（3:4 1080×1440 图组）：01 轮级封面（模型能力主题）→ 每题 02 交付对照（GIF/截图）→ 03 结果层全景（分类小计）→ 04 过程与成本 → 末页打分标准与口径（进度点收尾）。发布注意：标题 ≤20 字；GIF 在小红书部分端转静态，建议 GIF 与关键帧 PNG 都入素材库；判定层以核心集报告（card/summary）为准。', '');
+    `- F1 sheet（1080 宽快览 PNG）：轮级头（模型主题）→ 每题${singleArm ? '单臂截图列' : '双臂截图列（initial/rotated/narrow）'}→ 分类小计 → 声明卡。存档/快速翻阅用。`,
+    `- F2 wechat（封面 900×383 + 正文长图 900 宽）：封面为轮级模型主题；正文含结果层${singleArm ? '单卡（hybrid 题为机器子集+复核结算双卡）' : '双卡'}、分类小计、过程与成本段、截图/GIF 对照、声明卡。粘贴安全（全内联、\`<span leaf>\`、无样式表）；GIF 在公众号编辑器以动图上传后替换占位图。`,
+    `- F3 xiaohongshu（3:4 1080×1440 图组）：01 轮级封面（模型能力主题）→ 每题 02 交付${singleArm ? '实况（单臂）' : '对照（GIF/截图）'}→ 03 结果层全景（分类小计）→ 04 过程与成本 → 末页打分标准与口径（进度点收尾）。发布注意：标题 ≤20 字；GIF 在小红书部分端转静态，建议 GIF 与关键帧 PNG 都入素材库；判定层以核心集报告（card/summary）为准${singleArm ? '；hybrid 题不渲染本形式' : ''}。`, '');
 
   return L.join('\n');
 }
@@ -131,7 +180,8 @@ const q0 = (pageQs) => pageQs[0];
 
 /** draft 形式渲染入口（cli.js renderForm 分发）。截图/GIF 复制进 report-draft/shots 自包含引用。 */
 async function renderDraftForm({ round, brief, pageQs, formDir }) {
-  for (const q of pageQs) q.shotRel = copyArmShots({ formDir, qName: q.qName, armShotsDirs: q.armShotsDirs });
+  const arms = Array.isArray(round.arms) && round.arms.length ? round.arms : ['baseline', 'ddo'];
+  for (const q of pageQs) q.shotRel = copyArmShots({ formDir, qName: q.qName, armShotsDirs: q.armShotsDirs, arms });
   const md = renderDraft({ round, brief, pageQs });
   const name = `draft-${round.roundId}.md`;
   fs.mkdirSync(formDir, { recursive: true });

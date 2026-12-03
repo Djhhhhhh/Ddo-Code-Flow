@@ -107,8 +107,8 @@ test('集成 dry-run：progress.jsonl 事件序列完整 + stderr 公告/心跳/
     // ③ 预警触达（剩余恒 ≤5 分钟 → 首个扫描点出 warning arm-turn 事件）
     const warnings = events.filter((e) => e.event === 'arm-turn' && e.detail && e.detail.warning);
     assert.equal(warnings.length, 2); // 双臂各一
-    // ④ stderr 四类标记行（AC-1）
-    assert.match(stderr, /\[轮次开始\] roundId=\S+ roundDir=\S+ 题单=q_regression-trap（1 题）臂超时=0\.05 分钟/);
+    // ④ stderr 四类标记行（AC-1；单臂评测支持：公告含臂模式段）
+    assert.match(stderr, /\[轮次开始\] roundId=\S+ roundDir=\S+ 臂模式=双臂 A\/B 题单=q_regression-trap（1 题）臂超时=0\.05 分钟/);
     assert.match(stderr, /\[心跳\] 评测进行中：题 1\/1（q_regression-trap）双臂已运行/);
     assert.match(stderr, /\[预警\] 题 1\/1（q_regression-trap）距 0\.05 分钟超时不足 5 分钟/);
     assert.match(stderr, /\[轮次结束\] 1 题完成：q_regression-trap /);

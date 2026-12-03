@@ -124,6 +124,67 @@ function baselineArmPrompt({ taskPrompt }) {
   ].join('\n');
 }
 
+/** 通用单轮 headless 会话（复核 agent 等编排器侧会话复用；与 runArm 同 spawn 机制，
+ *  不含 baseline 提问应答通道——复核只发一轮指令、收一轮结果）。
+ *  返回 { status, exitCode, startedAt, endedAt, resolvedModel, resultText, streamPath }。
+ *  事件流原样落 streamPath（调用方指定，审计用）。 */
+function runHeadlessSession({ sessionId, cwd, promptText, model, timeoutMin = 15, env = {}, streamPath }) {
+  const startedAt = nowIso();
+  let endedAt = null;
+  let exitCode = null;
+  let resolvedModel = null;
+  let resultText = '';
+  let status = 'completed';
+  const baseArgs = [
+    '-p',
+    '--session-id', sessionId,
+    '--permission-mode', 'acceptEdits',
+    '--settings', JSON.stringify(SANDBOX_SETTINGS),
+    '--input-format', 'stream-json',
+    '--output-format', 'stream-json',
+    '--verbose',
+  ];
+  if (model) baseArgs.splice(1, 0, '--model', model);
+
+  return new Promise((resolve) => {
+    const child = spawn('claude', baseArgs, { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const out = fs.createWriteStream(streamPath);
+    let buffer = '';
+    const timer = setTimeout(() => {
+      status = 'timeout';
+      child.kill('SIGTERM');
+    }, timeoutMin * 60 * 1000);
+    const finish = (code) => {
+      endedAt = nowIso();
+      exitCode = code;
+      clearTimeout(timer);
+      out.end();
+      resolve({ status, exitCode, startedAt, endedAt, resolvedModel, resultText, streamPath });
+    };
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      out.write(chunk);
+      let idx;
+      while ((idx = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 1);
+        if (!line.trim()) continue;
+        let evt;
+        try { evt = JSON.parse(line); } catch { continue; }
+        if (evt.type === 'result') {
+          if (evt.model) resolvedModel = String(evt.model);
+          resultText = String(evt.result || '');
+          child.stdin.end();
+        }
+      }
+    });
+    child.stderr.on('data', (c) => process.stderr.write(`[review] ${c}`));
+    child.on('close', (code) => finish(code));
+    child.on('error', (e) => { status = 'spawn-error'; finish(1); process.stderr.write(`[review] spawn 失败: ${e.message}\n`); });
+    child.stdin.write(userMessage(promptText));
+  });
+}
+
 // ---------------------------------------------------------------- dry-run 桩
 
 /** 桩事件流 + 桩产物（VA-B 链路自验；指标全部标 simulated）。 */
@@ -149,4 +210,4 @@ function stubArmEvents({ arm, startedAt, endedAt }) {
   ];
 }
 
-module.exports = { runArm, ddoArmPrompt, baselineArmPrompt, stubArmEvents, QUESTION_RE, MAX_TURNS };
+module.exports = { runArm, runHeadlessSession, ddoArmPrompt, baselineArmPrompt, stubArmEvents, QUESTION_RE, MAX_TURNS };

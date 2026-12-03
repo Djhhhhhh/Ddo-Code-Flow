@@ -32,6 +32,12 @@ profile 装配 ─→ 题库取题 ─→ 双臂沙箱 ─→ headless 执行 �
 node eval/bench/cli.js run --model <model_id> --tasks q_threejs-orbit-scene,q_regression-trap \
   --baseline-sid <sid-b> --ddo-sid <sid-d>
 
+# 单臂轮（仅 baseline：不运行 ddo 臂、不要求 ddo sid；hybrid 题评测后自动 agent 复核 + finalize 结算）
+node eval/bench/cli.js run --tasks q_threejs-instruction-factory --arms baseline \
+  --baseline-sid <sid-b> --arm-timeout 60
+# hybrid 复核兜底重入（复核会话失败后免重评测）
+node eval/bench/cli.js review --round <轮次Id>
+
 # 链路自验（stub 会话 + 黄金样例页，token 为模拟值）
 node eval/bench/cli.js run --model test-model --tasks … --baseline-sid s1 --ddo-sid s2 --dry-run
 
@@ -54,18 +60,19 @@ node eval/bench/cli.js clean --run <轮次Id>
 
 以下硬校验在编排器启动时执行（`cli.js` `preflight` + `src/profile.js` `assembleProfile`），
 **以代码为唯一事实源**，本节仅转述；preflight 变更时以代码为准同步本节。剧本层
-（`atom-tasks/eval-prepare`）只保留两条问询期防呆（双 sid 不等、非 dry_run 无占位 ID），
+（`atom-tasks/eval-prepare`）只保留问询期防呆（双臂时双 sid 不等、非 dry_run 无占位 ID），
 其余规则引用本节、不在剧本层复制：
 
 | 校验 | 执行点 | 失败行为 |
 |---|---|---|
-| `--baseline-sid` / `--ddo-sid` 必填且不相等（token 会混合，A/B 控变量硬约束） | preflight | exit 1 |
+| `--baseline-sid` 必填；双臂另要求 `--ddo-sid` 且不相等（token 会混合，A/B 控变量硬约束）；`--arms` 合法（baseline 或 baseline,ddo；仅 ddo 拒绝） | preflight / parseArms | exit 1 / 2 |
 | 题包须存在于 `bank/core/` | preflight | exit 1 |
 | page 题题面 three@版本 = 平台锁 `THREE_LOCK`（唯一声明源 `cli.js`） | preflight | exit 1 |
 | 非 dry_run 且 cost 维度：cc-switch 日志库可读 | preflight | exit 1 |
 | 题单非空；`profile.tasks` 与 `--tasks` 一致 | assembleProfile | exit 2 |
-| `report --form` 须属于形式注册表（单一声明源 `src/report/forms.js` `FORMS`：sheet/wechat/xiaohongshu） | report 子命令 | exit 2 |
-| `report --round` 轮次须存在（round.json） | report 子命令 | exit 1 |
+| `report --form` 须属于形式注册表（单一声明源 `src/report/forms.js` `FORMS`：draft/sheet/wechat/xiaohongshu） | report 子命令 | exit 2 |
+| `report --round` 轮次须存在（round.json）；双臂轮次含 hybrid 题拒绝（单臂轮次放行 draft/wechat） | report 子命令 | exit 1 |
+| `review --round` 轮次须存在且含 hybrid 题；dry-run 轮次不执行 agent 复核 | review 子命令 | exit 1 |
 
 > `--profile` 的 `reports` 键已随语义收缩移除（旧 profile 文件含该键：静默忽略）；
 > 报告形式装配改经 run start 的 `eval-prepare.reports` 旋钮（见下节）。
@@ -106,7 +113,7 @@ node ~/.claude/skills/Ddo-Code-Flow/tools/cli.js run start \
 不合成单一性价比分数。一切报告形式固定携带小样本声明 + 诚实边界 + token 口径声明。
 # 高复杂度页面题：指令工厂
 
-用 `--tasks q_threejs-instruction-factory` 单独选题。两臂同题、同冻结澄清，先固定实际模型、参数、权限、镜像与预算，再比较纯 Prompt 与同模型加 DDO；不同模型横评固定执行臂。仓库默认题单不变。
+用 `--tasks q_threejs-instruction-factory` 单独选题。双臂：两臂同题、同冻结澄清，先固定实际模型、参数、权限、镜像与预算，再比较纯 Prompt 与同模型加 DDO；单臂（`--arms baseline`）：仅 baseline 直跑，评测后编排器自动起 2 次独立 agent 复核会话（按题包既有证据契约写 manual/visual review，身份如实标注）并 `finalize` 结算。不同模型横评固定执行臂。仓库默认题单不变。
 
-此题有独立的自动和人工取证流程，见 [题包检查与复核操作](bank/core/q_threejs-instruction-factory/acceptance/CHECKS.md)。在 `eval/bench` 用 lockfile 安装 Playwright 和对应 Chromium，预先配置 `BENCH_THREE_R160_FILE`。`--dry-run` 是试桩流程，既不是参考作品也不是模型成绩。完整规格用题包 `finalize.js` 汇总；现有平台渲染不支持混合题，不能从核心卡自动推断工作流增益。
+此题有独立的自动和人工取证流程，见 [题包检查与复核操作](bank/core/q_threejs-instruction-factory/acceptance/CHECKS.md)。在 `eval/bench` 用 lockfile 安装 Playwright 和对应 Chromium，预先配置 `BENCH_THREE_R160_FILE`。`--dry-run` 是试桩流程，既不是参考作品也不是模型成绩。完整规格用题包 `finalize.js` 汇总（单臂轮次由 `run` 自动执行；`review --round` 可兜底重入）；双臂轮次平台渲染不支持混合题，单臂轮次支持 draft/wechat（消费复核结算读数）。
 

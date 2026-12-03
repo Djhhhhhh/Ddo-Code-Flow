@@ -9,16 +9,22 @@ const path = require('node:path');
 /** 主体枚举：model=被测模型能力为主体（工作流是方法）；workflow=工作流收益为主体。 */
 const SUBJECTS = ['model', 'workflow'];
 
-/** 从轮次数据推导默认对齐稿。round = { roundId, modelLabel, taskCount, pageQCount }。 */
+/** 从轮次数据推导默认对齐稿。round = { roundId, modelLabel, taskCount, pageQCount, arms }。
+ *  arms=['baseline'] 单臂轮次：默认稿为单臂能力画像（无对照、不比较方法增益）；双臂文案逐字保持现状。 */
 function defaultBrief(round) {
   const model = round.modelLabel || '本地缺省模型';
+  const singleArm = Array.isArray(round.arms) && round.arms.length && !round.arms.includes('ddo');
   return {
     version: 1,
     subject: 'model',
     modelLabel: model,
-    angle: '同一模型在两种过程约束下的交付对照：自由发挥 vs 结构化流程（Ddo-Code-Flow）',
+    angle: singleArm
+      ? '被测模型在自由发挥约束下的单臂交付能力画像（无对照、不比较方法增益）'
+      : '同一模型在两种过程约束下的交付对照：自由发挥 vs 结构化流程（Ddo-Code-Flow）',
     audience: '关注模型实测能力的开发者',
-    coreQuestion: `${model} 的交付能力到哪一步？过程方法改变它多少？`,
+    coreQuestion: singleArm
+      ? `${model} 的交付能力到哪一步？（单臂观察，无 A/B 结论）`
+      : `${model} 的交付能力到哪一步？过程方法改变它多少？`,
     tone: '数据先行；不加权不总分；负增益如实呈现',
     createdAt: new Date().toISOString(),
   };

@@ -37,10 +37,10 @@
       "name": "questions",
       "type": "array",
       "required": true,
-      "description": "每题结果（来自编排器 stdout JSON 的 questions 字段，原样保留 delta，含无差异/负增益）",
+      "description": "每题结果（来自编排器 stdout JSON 的 questions 字段，原样保留 delta——单臂为读数本身、双臂为 baseline → ddo 对照，含无差异/负增益）",
       "example": [
         { "q": "q_threejs-orbit-scene", "delta": "7/33 → 33/33" },
-        { "q": "q_regression-trap", "delta": "2/4 → 4/4；回归 7/7 → 7/7" }
+        { "q": "q_threejs-instruction-factory", "delta": "自动子集 12/13（单臂）；完整规格待复核" }
       ]
     },
     {
@@ -67,13 +67,13 @@
       "description": "命令 / 轮次 / dry_run / 发布目录逐行渲染"
     },
     {
-      "heading": "每题增益",
+      "heading": "每题读数",
       "level": 2,
       "required": true,
       "format": "table",
-      "columns": ["题", "Δ（baseline → ddo）"],
+      "columns": ["题", "读数（单臂=baseline 读数；双臂=Δ baseline → ddo）"],
       "extensible": false,
-      "description": "questions 数组逐行渲染；无差异与负增益原样呈现"
+      "description": "questions 数组逐行渲染；无差异与负增益原样呈现；单臂读数不带对照语义"
     }
   ],
   "rules": [
@@ -81,5 +81,5 @@
     "dry_run=true 时 notes 须含「token 为 dry-run 模拟值」",
     "publish_dir 必须真实存在且含 summary.md"
   ],
-  "example": "{\n  \"version\": \"1.0.0\",\n  \"command\": \"node eval/bench/cli.js run --model test-model --tasks q_threejs-orbit-scene,q_regression-trap --baseline-sid s1 --ddo-sid s2 --arm-timeout 60 --dry-run\",\n  \"round_id\": \"2026112515402-test-model\",\n  \"dry_run\": true,\n  \"questions\": [{ \"q\": \"q_threejs-orbit-scene\", \"delta\": \"7/33 → 33/33\" }],\n  \"publish_dir\": \".ddo/eval/reports/2026112515402-test-model\",\n  \"notes\": [\"token 为 dry-run 模拟值\"]\n}"
+  "example": "{\n  \"version\": \"1.0.0\",\n  \"command\": \"node eval/bench/cli.js run --arms baseline --tasks q_threejs-instruction-factory --baseline-sid s1 --arm-timeout 60 --dry-run\",\n  \"round_id\": \"2026112515402-test-model\",\n  \"dry_run\": true,\n  \"questions\": [{ \"q\": \"q_threejs-instruction-factory\", \"delta\": \"测试桩链路；自动子集 12/13（单臂）；完整规格待复核\" }],\n  \"publish_dir\": \".ddo/eval/reports/2026112515402-test-model\",\n  \"notes\": [\"token 为 dry-run 模拟值\"]\n}"
 }

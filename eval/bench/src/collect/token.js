@@ -49,14 +49,16 @@ function stageWindows(usageEvents, qStart, qEnd) {
 
 /**
  * 聚合。windows: [{ key: 'baseline'|'ddo', sid, from, to, stages?: [{name, from, to}] }]
+ * singleArm: true 时口径声明换单臂变体（绝对消耗，无对照倍率）；windows 组成由调用方按臂表决定。
  * 返回 token.json 形态（含口径声明与漏记计数）。
  */
-function aggregateToken({ dbPath, windows, dryRun = false }) {
+function aggregateToken({ dbPath, windows, dryRun = false, singleArm = false }) {
+  const calibers = singleArm ? CALIBERS_SINGLE : CALIBERS;
   if (dryRun) {
     return {
       simulated: true,
       groups: windows.map((w) => ({ key: w.key, sid: w.sid, input_tokens: 12000 + Math.round(Math.random() * 2000), output_tokens: 3500, total_tokens: 15500, total_cost_usd: 0.31, calls: 14, null_token_rows: 0, stages: (w.stages || []).map((s) => ({ name: s.name, total_tokens: 5000 })) })),
-      calibers: CALIBERS,
+      calibers,
     };
   }
   const { DatabaseSync } = require('node:sqlite');
@@ -105,7 +107,7 @@ function aggregateToken({ dbPath, windows, dryRun = false }) {
       });
       return base;
     });
-    return { simulated: false, groups, calibers: CALIBERS };
+    return { simulated: false, groups, calibers };
   } finally {
     db.close();
   }
@@ -118,4 +120,10 @@ const CALIBERS = [
   '流式响应下 cc-switch 可能漏记 token/模型名；漏记行已单独计数（null_token_rows），不代入合计',
 ];
 
-module.exports = { aggregateToken, resolveDbPath, stageWindows, CALIBERS };
+const CALIBERS_SINGLE = [
+  '单臂轮次（仅 baseline 臂）：token 为该臂绝对消耗，无对照倍率',
+  '缓存命中会抬高名义 token，已同时标注缓存量（列存在时）；无缓存列时标注 cache_fields.present=false',
+  '流式响应下 cc-switch 可能漏记 token/模型名；漏记行已单独计数（null_token_rows），不代入合计',
+];
+
+module.exports = { aggregateToken, resolveDbPath, stageWindows, CALIBERS, CALIBERS_SINGLE };
