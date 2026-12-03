@@ -44,6 +44,9 @@ function readQpack(packDir) {
   } else if (qpack.changeWhitelist !== undefined) {
     throw new Error(`${where} page 题不得含 changeWhitelist（单页交付无越界判定）`);
   }
+  if (qpack.pageEvidence !== undefined && (qpack.form !== 'page' || qpack.pageEvidence !== 'hybrid-v1')) {
+    throw new Error(`${where} pageEvidence 仅允许 page 题使用 hybrid-v1`);
+  }
   if (qpack.meta !== undefined && (typeof qpack.meta !== 'object' || Array.isArray(qpack.meta))) {
     throw new Error(`${where} meta 须为对象（人读档案，编排器不读）`);
   }

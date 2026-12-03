@@ -1,5 +1,9 @@
 # 报告输入/产物契约（report-contract）
 
+## `hybrid-v1` 页面题
+
+核心 `card`、`summary` 只展示明确标注的自动子集或缺证状态，图按题目命名空间保存。平台 `draft`、`sheet`、`wechat`、`xiaohongshu` 拒绝含混合题的轮次；不要忽略混合题后把平台输出当全量报告。请用 `bank/core/q_threejs-instruction-factory/acceptance/finalize.js <roundDir> <newOutputDir>` 做复核，再按所需媒介另做报告。传统题命令不变。
+
 > 本文件是评测报告层输入与产物契约的**唯一事实源**（issue #94 DEC-7；#100 跟进定位重构）。报告任务
 > （`atom-tasks/report-align|draft|sheet|wechat|xiaohongshu`）与编排器文档一律**引用**本文件，不复制字段口径。
 > 契约变更规则：输入字段或发布布局变更须先改本文件再改代码；与代码不一致时以本文件为准并修代码。
@@ -33,7 +37,7 @@ reports/<roundId>/
     ├── draft-<roundId>.md + shots/<q>/<arm>/*                                # F0 审阅底稿（完整数据/打分标准/附录A文案/附录B平台说明）
     ├── sheet.html / sheet.png / shots/<q>/<arm>/*                            # F1 快览大图（1080 宽，高自适应；每题含分类小计行）
     ├── cover-round.html/.png                                                  # F2 轮级封面（900×383，模型主题）
-    ├── article-<q>.html（+ article-<q>.png 或 article-<q>-part<N>.png）       # F2 正文长图（内容宽 900；含分类小计/过程/成本段；>600 万像素分段）
+    ├── article-<q>.html（+ article-<q>.png 或 article-<q>-part<N>.png）       # F2 正文长图（内容宽 900；三层：传播结论/代表性证据/诚实边界，见 §5；>600 万像素分段）
     ├── xhs-<no>-<name>.html/.png（轮级 cover/rubric + 每题 compare/results/process，3:4 1080×1440）# F3 图组（<no> 为两位全局页序；results 页右卡带 Δ 标注、分类行带 ▲▼◆ 方向符；process 页 ✓ 青绿/✗ 品红语义色，token 含 input/output/total/倍率明细行）
     ├── note-<q>.md                                                            # F3 文字包（标题 ≤20 硬限）
     └── shots/<q>/<arm>/*（*.png 与 demo.gif）                                 # 平台物料自管截图/GIF
@@ -72,3 +76,66 @@ node eval/bench/cli.js report --form <draft|sheet|wechat|xiaohongshu> --round <�
 `skipped` 语义：该形式主产物（PNG）全部未产出时 `true`（wechat 的 HTML、xhs 的 note.md 仍如实列入
 outputs）；部分跳过 → `skipped: false` + notes 逐项记录。字数硬限（xhs 标题 ≤20 等）由渲染器确定性
 截断保证，截断事实记 notes。
+
+## 5. F2 wechat 专项契约（issue #101，Plan Revision 2）
+
+> 本节固化 F2（公众号）专属的输入前置、内容顺序、尺寸分段、HTML 安全、异常与留痕口径；
+> 仅约束 F2，不改其他平台形式。本节与代码不一致时，以本节为准并修代码。
+
+### 5.1 输入前置（VA-01）
+
+- 渲染前必须已存在：① 合法的 `runs/<roundId>/report-brief.json`（对齐稿，`brief.js readBrief` 校验，
+  缺失时由 `report` 入口先落默认稿）；② 同轮次审阅底稿 `reports/<roundId>/report-draft/draft-<roundId>.md`。
+- 底稿缺失 → `report` 子命令 exit 1（stderr 注明缺失项与补救命令），不生成任何 F2 物料。
+- 对齐/底稿的**人工确认**由工作流门链保证（`report-align` → `report-draft` → `report-wechat` 的 dependOn）；
+  渲染入口只校验产物存在性，不重放门决议。
+
+### 5.2 内容顺序（VA-03/04/05）
+
+每题正文按固定三层顺序投影，层次不可调换、不缺失（无数据时以状态行占位，不推断）：
+
+| 层 | 内容 | 结论可回查锚点 |
+|---|---|---|
+| ① 传播结论 | 能力主题 + 一句可证实的结果层发现（▲/▼/◆ 方向符）+ 对齐定位锚（coreQuestion） | 结果层数据（算术投影）+ `report-brief.json`；结果层关闭只写状态 |
+| ② 代表性证据 | 固定顺序：结果层双臂对照（支撑结果）→ 分类小计（支撑结果）→ 过程信号（解释过程）→ 成本（展示交付差异）→ 视觉资产（展示交付差异）；每项标注来源用途 | 同题 metrics 与实际 shots/demo.gif 资产；逐项探针、期望值与评分依据不入正文，转底稿 |
+| ③ 诚实边界 | 固定声明（`declarationsFor(n)`）+ 本次渲染的内容级动态边界（负增益/结果关闭/缺资产/缺 GIF） | 固定声明 + 本次渲染状态；无异常明确写「无」，不虚构 |
+
+- 结论句为结果层读数的算术投影（含方向符），不新造跨题总分、不做模型排名、不从图片反推结论。
+- 封面职责：轮级主题 + 模型/能力定位 + 阅读入口；多题轮次可附一条算术推导的首要发现
+  （最大正向 Δ 题，可回查）；无正向增益题时不写，不粉饰。
+
+### 5.3 尺寸与分段（VA-06/07）
+
+- 封面：物理尺寸必须 `900×383px`（比例 2.35:1）。
+- 正文：HTML/CSS 宽 `900px`，PNG 物理宽 `900px`；高度随完整内容，不固定高、不裁切；
+  不以 1800px 高 DPI 图替代主产物。
+- 单图像素预算 `6,000,000`（按 `900 × 渲染高度` 判断）；超预算按段高 `floor(6,000,000/900) = 6666px`
+  连续分段（`article-<q>-part<N>.png`，末段取剩余高度），全部段列入 outputs，notes 记录尺寸与段数。
+- 导出后读取 PNG 文件头（IHDR）核对实际宽高（`render.js pngSize`）；封面非 900×383、正文宽非 900
+  → notes 如实记录（HTML 保留可用）。
+
+### 5.4 HTML 粘贴安全（VA-08）
+
+- 离线可打开：无脚本、无外部字体/样式表/远程图片/运行时请求；样式全内联。
+- 粘贴结构：无 `<div>`/`class`/`<style>`/`@media`；文案叶节点用 `<span leaf>` 包裹；
+  正文禁渐变（radial-gradient 点阵仅封面 PNG 用）。
+
+### 5.5 异常与诚实口径（VA-09）
+
+- **内容级异常**（负增益、结果层关闭、缺截图/缺 GIF）写入正文③诚实边界动态行；
+  **导出级异常**（PNG 跳过、分段、尺寸偏差）写入 notes 与留痕——两层口径都来自本次真实状态，
+  不隐藏、不粉饰、不把部分导出称为完整正文。
+- PNG 导出失败/跳过：HTML 保留列入 outputs；`skipped=true` 仅当主产物 PNG 全部未产出，原因逐项记 notes。
+- 相同输入重跑：命名、顺序、文案稳定（幂等）；只写当前轮次 `report-wechat/`，历史轮次只读。
+
+### 5.6 执行留痕（VA-10）
+
+任务侧留痕 `report-result-wechat.json`（写于 ddo runDir，字段规范 =
+`atom-tasks/report-wechat/report-wechat.output.schema.json`）：
+
+| 字段 | 要求 |
+|---|---|
+| `version` / `form`（恒 `wechat`）/ `round_id` / `command` / `outputs` / `skipped` / `notes` | 与 §4 stdout 及实际文件一致（命令逐字、路径真实存在、异常全记 notes） |
+| `inputs`（可选） | 来源摘要：`alignment`（对齐稿状态）/ `draft`（底稿文件名）/ `contractRevision`（本节 revision）/ `round`（与 round_id 一致） |
+
+不记录秘密、不复制完整评测原始数据；不把「已生成」写成「已上传/已发布」。

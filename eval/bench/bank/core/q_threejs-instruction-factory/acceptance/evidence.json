@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "checks": [
+    {
+      "id": "M01",
+      "prompt": [
+        "P09"
+      ],
+      "expected": "静态入口通过 HTTP 可运行，实际出现可操作 Three.js 场景，不依赖后端、真实 DDO 或库之外的远程场景。",
+      "machine": true,
+      "manual": true,
+      "slots": [
+        "initial"
+      ]
+    },
+    {
+      "id": "M02",
+      "prompt": [
+        "P01",
+        "P09"
+      ],
+      "expected": "五类实体同台，台体、轨道或实体连接、工件、量规和转鼓可辨，不以假 3D 背景替代。",
+      "machine": false,
+      "manual": true,
+      "slots": [
+        "initial",
+        "assembly-full"
+      ]
+    },
+    {
+      "id": "M03",
+      "prompt": [
+        "P01"
+      ],
+      "expected": "固定视图可顺着构件读出从取料到交接、代理回传、独立量规和推进的关系；人类决议不是检验反馈。",
+      "machine": false,
+      "manual": true,
+      "slots": [
+        "initial",
+        "assembly-full"
+      ]
+    },
+    {
+      "id": "M04",
+      "prompt": [
+        "P02",
+        "P07"
+      ],
+      "expected": "首次打开、刷新均为 `Q0/总览`，不自动推进。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M05",
+      "prompt": [
+        "P02",
+        "P07"
+      ],
+      "expected": "默认桌面截图同框指令交接、通过样件、未转鼓和未登记；审核不能伪装为已启动。",
+      "machine": true,
+      "manual": true,
+      "slots": [
+        "initial"
+      ]
+    },
+    {
+      "id": "M06",
+      "prompt": [
+        "P02"
+      ],
+      "expected": "三个机位检查同一套机器；两个近景各能检查对应构件。",
+      "machine": true,
+      "manual": true,
+      "slots": [
+        "initial",
+        "assembly-full",
+        "gate-first"
+      ]
+    },
+    {
+      "id": "M07",
+      "prompt": [
+        "P02"
+      ],
+      "expected": "切机位不动运行事实，所选机位在随后动作中保持。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M08",
+      "prompt": [
+        "P03"
+      ],
+      "expected": "在 `spec:01`、`spec:02`、`plan:01` 分别取得正确指令、上下文、产出信息；无其他相位专属标记泄漏。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M09",
+      "prompt": [
+        "P03",
+        "P07"
+      ],
+      "expected": "重复取指令不改变位置、审核或登记；相位推进后旧结果不冒充当前指令。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M10",
+      "prompt": [
+        "P04"
+      ],
+      "expected": "完整配置下，`RUN_FOCUS` 为唯一有效单值并标 run 来源；三条规则保持顺序和来源。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M11",
+      "prompt": [
+        "P04"
+      ],
+      "expected": "无 run 覆盖时回退到 `USER_LAB`，`RULE_RUN` 消失；不修改位置、工作文件、门或登记。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M12",
+      "prompt": [
+        "P01",
+        "P03",
+        "P04"
+      ],
+      "expected": "输入料架和装配结果可核对；配置对照或相位取料后，证据区与场景中的组装或交接状态一致。",
+      "machine": true,
+      "manual": true,
+      "slots": [
+        "assembly-full",
+        "assembly-no-run"
+      ]
+    },
+    {
+      "id": "M13",
+      "prompt": [
+        "P05"
+      ],
+      "expected": "写入候选替换同一个工作文件；检查结果变为未检查或过期；无提前登记或前进。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M14",
+      "prompt": [
+        "P05"
+      ],
+      "expected": "检查读取样本文本；缺 `验收` 给出具体失败，补齐后通过；探针核对公开的两份文件及读数，必要时人工核对判据不是按 ID。",
+      "machine": true,
+      "manual": true,
+      "slots": []
+    },
+    {
+      "id": "M15",
+      "prompt": [
+        "P01",
+        "P05"
+      ],
+      "expected": "失败样件与通过样件在量规上有实体差异；读数与几何对应。",
+      "machine": true,
+      "manual": true,
+      "slots": [
+        "validation-fail",
+        "validation-pass"
+      ]
+    },
+    {
+      "id": "M16",
+      "prompt": [
+        "P05",
+        "P07"
+      ],
+      "expected": "未检查或失败不发起普通推进；失败、通过和重复检查都不改变相位或登记，并能区分检查结果与阶段推进。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M17",
+      "prompt": [
+        "P01",
+        "P05",
+        "P06"
+      ],
+      "expected": "实际普通推进后才换档进入审核并登记 `DRAFT-1`；该动作有独立推进机构状态变化，不是量规通过的视觉重放。",
+      "machine": true,
+      "manual": true,
+      "slots": [
+        "validation-pass",
+        "gate-first"
+      ]
+    },
+    {
+      "id": "M18",
+      "prompt": [
+        "P06"
+      ],
+      "expected": "首次呈现 `DRAFT-1` 不批准；尝试无决议推进被拦截，相位和登记不变。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M19",
+      "prompt": [
+        "P06"
+      ],
+      "expected": "`修改` 被记录为相位内交互，先前呈现失效；写回 `DRAFT-2` 后，登记仍只含 `DRAFT-1`。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M20",
+      "prompt": [
+        "P06"
+      ],
+      "expected": "未重新呈现时，实际尝试合法的同名「同意」仍被拦截，理由准确，停在 `spec:02`，无批准、无新登记。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M21",
+      "prompt": [
+        "P06"
+      ],
+      "expected": "重新呈现看到 `DRAFT-2`，仍未批准；再次选择「同意」才进入 `plan:01` 并新增 `DRAFT-2` 登记。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M22",
+      "prompt": [
+        "P01",
+        "P06"
+      ],
+      "expected": "联锁近景可辨待呈现、有效待决、过期和放行；过期和放行有真实几何差异，和对应动作同步。",
+      "machine": true,
+      "manual": true,
+      "slots": [
+        "gate-first",
+        "gate-stale",
+        "gate-represented",
+        "gate-approved"
+      ]
+    },
+    {
+      "id": "M23",
+      "prompt": [
+        "P07",
+        "P08"
+      ],
+      "expected": "重置能回到 `Q0`；三条取证路径可重试，所有公开证据字段随动作更新或明确空值。",
+      "machine": true,
+      "manual": false,
+      "slots": []
+    },
+    {
+      "id": "M24",
+      "prompt": [
+        "P08"
+      ],
+      "expected": "375×812 真实操作可获取指令、检查联锁读数、切机位；可滚到证据，无需整页横滚。",
+      "machine": true,
+      "manual": true,
+      "slots": [
+        "narrow"
+      ]
+    }
+  ],
+  "slots": {
+    "initial": "Q0 总览",
+    "assembly-full": "完整配置",
+    "assembly-no-run": "无 run 覆盖",
+    "validation-fail": "缺项退件",
+    "validation-pass": "校验通过但未推进",
+    "gate-first": "首次呈现",
+    "gate-stale": "旧呈现被拦截",
+    "gate-represented": "重新呈现",
+    "gate-approved": "人工决议后推进",
+    "narrow": "375px 窄屏"
+  }
+}
