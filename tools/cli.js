@@ -5,7 +5,8 @@
 // （stdout=JSON / stderr=人话 / exit 0·1·2 / 状态文件现读不缓存）。
 // 命令在归属的设计轮次登记（03 plan §3.4 命名空间政策）；
 // 当前登记：run start（06）、run finish、rollback（04）、exec、validate（05）、next（06）、status（07）、resume（08）、list tasks / list workflows（10）、
-// gate present / gate interact、guide（交互协议结构闭环）、subflow start / close（子流程编排）、gate auto（策略驱动自动门决议，STATE-SPEC §4.3.6）。
+// gate present / gate interact、guide（交互协议结构闭环）、subflow start / close（子流程编排）、gate auto（策略驱动自动门决议，STATE-SPEC §4.3.6）、
+// im listen（Lark IM 桥接，issue #89 plan R2：配置 <DDO_HOME>/im/config.json，mailbox/runDir 输入输出，不改 state/gate）。
 // （工具链精简 run：subflow list 并入 status 的 subflows 视图——重叠观测面合并，见 runDir evaluation.md CS-1）
 
 const path = require('path');
@@ -1599,6 +1600,21 @@ const REGISTRY = [
     ],
     run: runGuide,
   },
+  {
+    name: 'im listen',
+    summary: 'Lark IM 桥接监听（issue #89）：轮询配置 chat，@ddo-bot /ddo-code-flow <需求> 触发创建/恢复 run，inbox/outbox mailbox 贯通流水输入输出',
+    usage: 'im listen [--project <path>] [--workflow <name>] [--type <type>] [--chat-id <id>]... [--interval-ms <n>] [--once]',
+    options: [
+      { flag: '--project', desc: '项目根（缺省 cwd；触发创建的 run 落位于该项目 .ddo/runs）' },
+      { flag: '--workflow', desc: '触发创建 run 的工作流（缺省 config.lark.defaults.workflow → basic）' },
+      { flag: '--type', desc: 'run 类型（缺省 config.lark.defaults.type → feat）' },
+      { flag: '--chat-id', desc: '监听的 Lark chat ID（oc_ 开头，可重复；缺省取 config.lark.chatIds，两者均空为用法错误）' },
+      { flag: '--interval-ms', desc: '轮询间隔毫秒（缺省 config.lark.defaults.intervalMs → 5000；下限 1000）' },
+      { flag: '--once', desc: '布尔旗标：单轮预检模式——完成 token/拉取后输出 summary 并退出（不常驻、不长持锁）' },
+    ],
+    run: runImListen,
+    selfOutput: true, // 输出由命令自理（常驻启动即打 JSON 后长驻；--once 完成后打 summary）——四通道的 exec.rawOutput 之外第二例外
+  },
 ];
 
 const topVerbs = () => REGISTRY.filter((c) => !c.name.includes(' '));
@@ -1607,9 +1623,9 @@ const domains = () => [...new Set(REGISTRY.filter((c) => c.name.includes(' ')).m
 // ---------------------------------------------------------------- 参数解析
 
 // 布尔旗标集：bare 形式合法（置 true、不吞下一个 token）；= 形式仅接受 true|false
-const BOOLEAN_FLAGS = new Set(['no-archive', 'ephemeral', 'abandon']);
-// 多值旗标集：可重复出现，收集为数组（--config <task>.<key>=<JSON>，测试工作流 DEC-C）
-const MULTI_FLAGS = new Set(['config']);
+const BOOLEAN_FLAGS = new Set(['no-archive', 'ephemeral', 'abandon', 'once']);
+// 多值旗标集：可重复出现，收集为数组（--config <task>.<key>=<JSON>，测试工作流 DEC-C；--chat-id，IM 桥接 API-1）
+const MULTI_FLAGS = new Set(['config', 'chat-id']);
 
 function parseArgv(argv) {
   const positional = [];
@@ -1664,6 +1680,49 @@ for (const cmd of REGISTRY) {
 }
 
 // ---------------------------------------------------------------- help 渲染
+
+/**
+ * im listen（issue #89 / plan R2 API-1）：Lark IM 桥接监听入口。
+ * 配置优先级 CLI flag > <DDO_HOME>/im/config.json > 内置缺省（DEC-5/DEC-9）；
+ * 触发格式 @ddo-bot /ddo-code-flow <需求>（FR-2）；输出自理（selfOutput）：
+ * 常驻启动即打一次 JSON 后长驻轮询（事件走 stderr），--once 预检完成后打 summary 退出。
+ */
+function runImListen(f) {
+  const imMailbox = require('./lib/im/mailbox'); // 惰性加载：非 IM 命令零启动成本
+  const imListener = require('./lib/im/listener');
+  const projectRoot = path.resolve(f.project || process.cwd());
+  const cfg = imMailbox.loadImConfig(); // fail-fast（缺失/非法/凭证空 → exit 1，stderr 附模板，AC-6/VA-6）
+  imMailbox.assertProjectAllowed(projectRoot, cfg); // R3：路径白名单（缺省 ~/work_area，config.projectWhitelist 可配）
+  const lark = cfg.lark || {};
+  const d = lark.defaults || {};
+  const workflow = f.workflow || d.workflow || 'basic';
+  const type = f.type || d.type || 'feat';
+  const intervalMs = Number(f['interval-ms'] !== undefined ? f['interval-ms'] : (d.intervalMs !== undefined ? d.intervalMs : 5000));
+  const chatIds = Array.isArray(f['chat-id']) && f['chat-id'].length
+    ? f['chat-id'].map(String)
+    : (Array.isArray(lark.chatIds) ? lark.chatIds.map(String) : []);
+  const botName = lark.botName || 'ddo-bot';
+  const ackEmoji = lark.ackEmoji || 'Get'; // 收到确认表情（用户修订 2026-12-03）：@ 消息先打「GET」表情再处理
+  if (!NAME_RE.test(type)) throw new UsageError(`--type 非法: ${type}`);
+  if (!Number.isInteger(intervalMs) || intervalMs < 1000) {
+    throw new UsageError(`--interval-ms 非法: ${intervalMs}（须为 ≥1000 的整数毫秒）`);
+  }
+  if (!chatIds.length) {
+    throw new UsageError('im listen: 未指定 --chat-id 且 config.lark.chatIds 为空——用可重复的 --chat-id <oc_xxx> 或在 <DDO_HOME>/im/config.json 配置 lark.chatIds');
+  }
+  const opts = { projectRoot, workflow, type, chatIds, intervalMs, cliPath: __filename, botName, ackEmoji, appId: lark.appId, appSecret: lark.appSecret };
+  const print = (obj) => process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
+  if (f.once === true) {
+    imListener.start({ ...opts, once: true })
+      .then(print)
+      .catch((e) => {
+        process.stderr.write(`[失败] im listen --once: ${e.message}\n`);
+        process.exitCode = 1;
+      });
+    return;
+  }
+  print(imListener.start({ ...opts, once: false }));
+}
 
 function renderGlobalHelp() {
   const lines = [
@@ -1756,6 +1815,7 @@ function main() {
       return 0;
     }
     const result = runGuarded(cmd, flags);
+    if (cmd.selfOutput) return process.exitCode || 0; // 输出已由命令自理（im listen）
     if (cmd.rawOutput) process.stdout.write(`${result}\n`);
     else process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     return process.exitCode || 0; // 命令可自设 exitCode（如 validate 校验失败仍输出 JSON）
