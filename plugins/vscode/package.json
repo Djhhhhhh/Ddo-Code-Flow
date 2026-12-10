@@ -17,6 +17,10 @@
   ],
   "activationEvents": [],
   "main": "./src/extension.js",
+  "scripts": {
+    "sync-core": "node ../../tools/scripts/sync-plugin-core.js",
+    "prepackage": "node ../../tools/scripts/sync-plugin-core.js"
+  },
   "icon": "media/icon.png",
   "contributes": {
     "viewsContainers": {

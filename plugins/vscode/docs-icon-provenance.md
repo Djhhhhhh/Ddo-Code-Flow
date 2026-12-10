@@ -30,7 +30,7 @@
 
 ## 比对方法
 
-1. 结构一致：`diff <(sed -n '807,819p' docs/index.html) plugin/media/icons/run.dark.svg` 仅允许出现上述三类适配行；`run.light.svg` 与暗色版仅颜色值不同。
+1. 结构一致：`diff <(sed -n '807,819p' docs/index.html) plugins/vscode/media/icons/run.dark.svg` 仅允许出现上述三类适配行；`run.light.svg` 与暗色版仅颜色值不同。
 2. 取色比对：暗色版 `#E6F1FF` / `#00FFCC`，亮色版 `#1C2A45` / `#00A37F`。
 3. 独立渲染检查：每个图标文件单独栅格化必须有实际内容（xmlns 守门，空图即回归）。
 

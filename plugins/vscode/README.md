@@ -49,7 +49,7 @@ cd plugin && npx @vscode/vsce package --no-dependencies
 code --install-extension ddo-code-flow-<version>.vsix
 ```
 
-**开发调试（F5）**：用 VS Code 打开**仓库根目录**，`F5` 选择「运行 Ddo-Code-Flow 插件（F5）」启动 Extension Development Host（launch.json 已带 `--extensionDevelopmentPath=${workspaceFolder}/plugin`）；若单独打开 `plugin/` 目录，把 args 路径改为 `${workspaceFolder}`。改代码后需 **Developer: Reload Window**（扩展模块在宿主激活时加载，不热更新）。
+**开发调试（F5）**：用 VS Code 打开**仓库根目录**，`F5` 选择「运行 Ddo-Code-Flow 插件（F5）」启动 Extension Development Host（launch.json 已带 `--extensionDevelopmentPath=${workspaceFolder}/plugins/vscode`）；若单独打开 `plugins/vscode/` 目录，把 args 路径改为 `${workspaceFolder}`。改代码后需 **Developer: Reload Window**（扩展模块在宿主激活时加载，不热更新）。
 
 ## 快速开始
 
@@ -113,7 +113,7 @@ media/icon.png        扩展品牌图标（package.json `icon`，256×256）
 ## 开发与测试
 
 ```bash
-node --check plugin/src/*.js   # 语法检查（无构建步骤）
+node --check plugins/vscode/src/*.js   # 语法检查（无构建步骤）
 ```
 
 数据面可直接在 Node 中冒烟（`require('./src/runDiscovery').discoverAll({...})`）；界面行为在 Extension Development Host（F5）中核验。图标与样式的来源约束见 [docs-icon-provenance.md](./docs-icon-provenance.md)。

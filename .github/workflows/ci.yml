@@ -31,3 +31,6 @@ jobs:
 
       - name: Eval bench tests
         run: node --test eval/bench/tests/*.test.js
+
+      - name: Plugin core single-source check
+        run: node tools/scripts/sync-plugin-core.js --check

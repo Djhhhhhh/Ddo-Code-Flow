@@ -8,7 +8,7 @@
  *  - 基础色板沿用 docs :root 快照；动效纯 CSS/SMIL。
  */
 
-const { escapeHtml } = require('./stateView');
+const { escapeHtml } = require('./_core');
 const { LIVE_STAR } = require('./svgAssets');
 const { renderMarkdown, buildTree } = require('./previewView');
 

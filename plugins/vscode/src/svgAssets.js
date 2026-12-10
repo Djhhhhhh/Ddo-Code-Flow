@@ -1,6 +1,6 @@
 /**
  * svgAssets.js —— docs/index.html 图表原文快照（Webview 内联层，逐字节一致，零改写）。
- * 来源行号与保真规则见 plugin/docs-icon-provenance.md（plan R1 分册 02 §4 映射表）。
+ * 来源行号与保真规则见 plugins/vscode/docs-icon-provenance.md（plan R1 分册 02 §4 映射表）。
  * 2026-11-15 用户修改：插件内标识统一为节点链，host-ic 系列不再挂载（快照集相应收敛）。
  * 修改本文件即破坏 AC-2 比对基线；docs 更新时按映射表重新快照。
  */

@@ -7,7 +7,7 @@
  * 契约：coding:02 修订 15——全部输出为静态 HTML/CSS，不引入脚本。
  */
 
-const { escapeHtml } = require('./stateView');
+const { escapeHtml } = require('./_core');
 const esc = escapeHtml;
 
 /* ---------------------------------------------------------------- Markdown */

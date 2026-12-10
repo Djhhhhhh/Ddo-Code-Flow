@@ -9,11 +9,9 @@ const vscode = require('vscode');
 const path = require('path');
 const {
   discoverAll, tryLoadState, expandIndexPath, loadStateFromZip, historyDirOf,
-} = require('./runDiscovery');
-const { buildViewModel, escapeHtml } = require('./stateView');
-const { buildBrowser } = require('./artifactView');
+  buildViewModel, escapeHtml, buildBrowser, buildSearchIndex, searchRecords,
+} = require('./_core');
 const { renderHtml } = require('./webviewHtml');
-const { buildSearchIndex, searchRecords } = require('./historySearch');
 const { renderSearchHtml } = require('./searchView');
 
 const DEBOUNCE_MS = 300;
