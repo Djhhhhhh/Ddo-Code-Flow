@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { validate } = require('./jsonschema');
-const { findTaskDir, readTaskConfig } = require('./sources');
+const { findTaskDir, readTaskConfig, resolveWorkflowFile } = require('./sources');
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // 旋钮引用（DEC-B）：`<task>.<key>`，task 段允许点号（NAME_RE 同源），key 段不允许——
@@ -158,6 +158,13 @@ function loadWorkflow(workflowsDir, name) {
   assertAcyclic(preset.stages, `预设 ${name}`);
 
   return preset;
+}
+
+/** 合并源预设加载：由 workflow.js 单向调用 sources.resolveWorkflowFile，彻底消除循环依赖。 */
+function loadWorkflowMerged(explicitDir, name) {
+  if (explicitDir) return loadWorkflow(explicitDir, name);
+  const { dir } = resolveWorkflowFile(null, name);
+  return loadWorkflow(dir, name);
 }
 
 /**
@@ -358,6 +365,6 @@ function buildGate(stages, stageId, phase, tasksDir, at) {
 }
 
 module.exports = {
-  loadWorkflow, expandStages, validateTaskConfig, phaseType, nextPhase, readyStages, statusForPhase,
+  loadWorkflow, loadWorkflowMerged, expandStages, validateTaskConfig, phaseType, nextPhase, readyStages, statusForPhase,
   standardOptions, buildGate, isAdvancing, DECISION_RE, pruneStages, activateStarts,
 };

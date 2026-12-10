@@ -230,7 +230,8 @@ docs/header.svg                  # README 横幅
 docs/architecture.png            # 执行架构截图
 workflows/*.json                 # 内置通用工程工作流预设
 atom-tasks/<name>/               # 任务指令、配置、上下文钩子与输出契约
-tools/cli.js                     # Node CLI 入口
+tools/cli.js                     # Node CLI 入口（参数解析、注册表与 help）
+tools/commands/                  # 分域命令实现（run / flow / gate / subflow / inspect）
 tools/lib/                       # state、索引、归档、组装和 schema 校验
 tools/scripts/                   # 插件同步与工程验证脚本
 tools/tests/                     # node:test 沙箱隔离测试

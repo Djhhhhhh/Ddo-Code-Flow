@@ -230,7 +230,8 @@ docs/header.svg                  # README banner
 docs/architecture.png            # execution architecture snapshot
 workflows/*.json                 # built-in general engineering workflow presets
 atom-tasks/<name>/               # task instructions, config, hooks, output contracts
-tools/cli.js                     # the Node CLI entry
+tools/cli.js                     # the Node CLI entry (argv, registry, help)
+tools/commands/                  # modular command handlers (run / flow / gate / subflow / inspect)
 tools/lib/                       # state, index, archive, assembly, schema validation
 tools/scripts/                   # plugin sync & verification scripts
 tools/tests/                     # node:test sandboxed tests

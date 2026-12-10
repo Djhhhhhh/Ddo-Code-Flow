@@ -9,8 +9,9 @@ Ddo-Code-Flow 是**显式调用的分阶段任务执行 Skill + 零依赖确定�
 | 目录 / 文件 | 职责 |
 |---|---|
 | `SKILL.md` | Agent 执行入口（显式调用契约、启动分流、执行循环与红线） |
-| `tools/cli.js` | 确定性执行引擎唯一 CLI 入口 |
-| `tools/lib/` | 状态读写、锁、索引、归档、DAG 推进、组装与 schema 校验 |
+| `tools/cli.js` | 确定性执行引擎唯一 CLI 入口（≤ 300 行） |
+| `tools/commands/` | 分域命令模块（单文件 ≤ 400 行） |
+| `tools/lib/` | 状态读写、锁、索引、归档、DAG 推进、组装与 schema 校验（严格 DAG 零循环依赖） |
 | `tools/scripts/` | 工程辅助脚本（插件单源同步、严格测试执行等） |
 | `tools/STATE-SPEC.md` | `.state.json` schema v2、`.usage.jsonl` 与写入白名单权威契约 |
 | `tools/tests/` | 核心单测与架构红线守卫测试（沙箱隔离，零污染） |
