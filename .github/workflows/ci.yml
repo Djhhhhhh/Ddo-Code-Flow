@@ -24,13 +24,5 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
-      - name: Core tests (strict state guard)
-        env:
-          DDO_STATE_STRICT: '1'
-        run: node --test tools/tests/*.test.js
-
-      - name: Eval bench tests
-        run: node --test eval/bench/tests/*.test.js
-
-      - name: Plugin core single-source check
-        run: node tools/scripts/sync-plugin-core.js --check
+      - name: Run full verification suite (strict tests + eval bench + plugin & doc guards)
+        run: npm run test:all

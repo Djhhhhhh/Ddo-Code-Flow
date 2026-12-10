@@ -46,7 +46,7 @@
 
 这些机制不代替代理完成任务：代理仍须实际执行、校验产物并等待决议；`next` 只做状态推进，不做产物校验。
 
-> **Dogfooding**：本仓库 v2 的需求与定版方案保存在 `.ddo/runs/feat/ddo-code-flow-v2/`，开发过程也使用了这套流程。
+> **Dogfooding**：本仓库多个版本的 dogfooding 评估结论与归档示例保存在 [eval/showcases/](eval/showcases/)，开发过程也持续使用这套流程推进。
 
 ## 安装
 
@@ -184,7 +184,7 @@ skill 运行在宿主代理中，不是独立的开发代理。核心概念：
 | `validate` | 检查当前任务声明的产物、必填结构和输出 schema |
 | `next` | 推进全部当前位置、激活后继阶段 |
 | `subflow start` / `subflow close` | 创建 / 收口子流程 |
-| `gate present` / `gate interact` | 呈现审核选项 / 记录相位内交互 |
+| `gate present` / `gate interact` / `gate auto` | 呈现审核选项 / 记录相位内交互 / 策略驱动自动门决议 |
 | `rollback` | 重置指定阶段，旧产物移到 `_del/rollback-<n>/` |
 | `run finish` | 结束运行并移出运行索引 |
 | `status` / `resume` | 查看当前位置与可用命令 / 恢复运行 |
@@ -221,23 +221,31 @@ skill 运行在宿主代理中，不是独立的开发代理。核心概念：
 ```text
 SKILL.md                         # 代理执行入口
 README.md                        # 用户与维护者说明（中文）
+AGENTS.md                        # 仓库开发与架构红线规范
+CHANGELOG.md                     # 版本演进记录
+package.json                     # 根工程脚本与发行清单（零运行时依赖）
 docs/README.en.md                # 英文版说明
 docs/index.html                  # 项目介绍页（七屏交互导览）
 docs/header.svg                  # README 横幅
 docs/architecture.png            # 执行架构截图
-workflows/*.json                 # 内置工作流预设
+workflows/*.json                 # 内置通用工程工作流预设
 atom-tasks/<name>/               # 任务指令、配置、上下文钩子与输出契约
-tools/cli.js                     # Node CLI
+tools/cli.js                     # Node CLI 入口
 tools/lib/                       # state、索引、归档、组装和 schema 校验
+tools/scripts/                   # 插件同步与工程验证脚本
 tools/tests/                     # node:test 沙箱隔离测试
-.ddo/runs/                       # 正常模式运行材料
+plugins/                         # 只读观测插件层（plugins/core 唯一真相源 + plugins/vscode）
+eval/                            # Dogfooding 归档、验证手册与 eval/bench 评测编排器/工作流包
+.ddo/runs/                       # 正常模式运行材料（已 gitignore）
 ```
 
 ## 开发与测试
 
 ```bash
-node --test tools/tests/*.test.js
+npm run test:all
 ```
+
+也可分项运行：`npm test`（核心单测）、`npm run test:strict`（`DDO_STATE_STRICT=1` 严格写入白名单守卫）、`npm run test:bench`（评测编排器单测）与 `npm run check:plugins`（插件单源校验）。
 
 测试在临时目录沙箱内隔离运行。CLI 测试不等于 skill 行为测试；入口修改后应在独立会话中核对调用契约、恢复、审核与推进行为。
 

@@ -5,12 +5,12 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A518-blue" alt="Node ≥ 18">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="Zero dependencies">
 </p>
 
-<p align="center"><a href="README.md">简体中文</a> · English</p>
+<p align="center"><a href="../README.md">简体中文</a> · English</p>
 
 > **Ddo-Code-Flow** is an **explicitly-invoked, stage-gated task execution skill**: a task you hand over is placed into a workflow of your choice, executed step by step by an agent, and paused at human review gates for your decisions — with full execution state persisted so interrupted runs can resume.
 >
@@ -46,7 +46,7 @@ Which documents and code a run ultimately produces is decided by the chosen work
 
 These mechanisms do not do the agent's job: the agent must still execute, validate artifacts, and await decisions; `next` only advances state — it does not validate deliverables.
 
-> **Dogfooding**: the requirements and finalized design of this repository's v2 live in `.ddo/runs/feat/ddo-code-flow-v2/` — built with this very process.
+> **Dogfooding**: archived dogfooding assessments and showcases of this repository live in [eval/showcases/](../eval/showcases/) — built with this very process.
 
 ## Installation
 
@@ -184,7 +184,7 @@ Agents always call `node "<skillRoot>/tools/cli.js" <command>` with an absolute 
 | `validate` | Checks declared artifacts: presence, required sections, output schema |
 | `next` | Advances all current positions and activates successors |
 | `subflow start` / `subflow close` | Creates / closes a subflow |
-| `gate present` / `gate interact` | Presents review options / records in-phase interactions |
+| `gate present` / `gate interact` / `gate auto` | Presents review options / records in-phase interactions / policy-driven automatic gate resolution |
 | `rollback` | Resets a stage; old artifacts move to `_del/rollback-<n>/` |
 | `run finish` | Ends the run and removes it from the run index |
 | `status` / `resume` | Shows current position and available commands / resumes a run |
@@ -221,23 +221,31 @@ To add an atom task, create `prompt.md` (instructions) and `config.json` (config
 ```text
 SKILL.md                         # agent execution entry
 README.md                        # user & maintainer guide (Chinese)
+AGENTS.md                        # repository engineering & architecture rules
+CHANGELOG.md                     # release & milestone changelog
+package.json                     # root scripts & package manifest (zero runtime deps)
 docs/README.en.md                # English edition
 docs/index.html                  # interactive project intro page (Chinese)
 docs/header.svg                  # README banner
 docs/architecture.png            # execution architecture snapshot
-workflows/*.json                 # built-in workflow presets
+workflows/*.json                 # built-in general engineering workflow presets
 atom-tasks/<name>/               # task instructions, config, hooks, output contracts
-tools/cli.js                     # the Node CLI
+tools/cli.js                     # the Node CLI entry
 tools/lib/                       # state, index, archive, assembly, schema validation
+tools/scripts/                   # plugin sync & verification scripts
 tools/tests/                     # node:test sandboxed tests
-.ddo/runs/                       # normal-mode run material
+plugins/                         # read-only observer plugins (plugins/core + plugins/vscode)
+eval/                            # dogfooding showcases, playbooks, eval/bench orchestrator & pack
+.ddo/runs/                       # normal-mode run material (gitignored)
 ```
 
 ## Development and testing
 
 ```bash
-node --test tools/tests/*.test.js
+npm run test:all
 ```
+
+Or run individually: `npm test`, `npm run test:strict` (`DDO_STATE_STRICT=1`), `npm run test:bench`, and `npm run check:plugins`.
 
 Tests run isolated in temporary-directory sandboxes. CLI tests are not skill-behavior tests; after changing the entry point, verify the invocation contract, resume, review, and advancement behavior in a fresh session.
 
