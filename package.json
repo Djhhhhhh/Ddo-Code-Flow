@@ -8,6 +8,20 @@
     "type": "git",
     "url": "https://github.com/Djhhhhhh/Ddo-Code-Flow.git"
   },
+  "bin": {
+    "ddo-code-flow": "./tools/cli.js"
+  },
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "LICENSE",
+    "tools/cli.js",
+    "tools/STATE-SPEC.md",
+    "tools/commands/",
+    "tools/lib/",
+    "workflows/",
+    "atom-tasks/"
+  ],
   "engines": {
     "node": ">=18.0.0"
   },
@@ -16,6 +30,7 @@
     "test:strict": "node tools/scripts/run-strict-tests.js",
     "test:bench": "node --test eval/bench/tests/*.test.js",
     "check:plugins": "node tools/scripts/sync-plugin-core.js --check",
+    "build:bundle": "node tools/scripts/build-skill-bundle.js",
     "test:all": "npm run test:strict && npm run test:bench && npm run check:plugins"
   }
 }

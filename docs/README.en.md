@@ -190,6 +190,8 @@ Agents always call `node "<skillRoot>/tools/cli.js" <command>` with an absolute 
 | `status` / `resume` | Shows current position and available commands / resumes a run |
 | `list tasks` / `list workflows` | Lists tasks with phases / presets with stage chains |
 | `deps check` | Enumerates task dependencies and checks them locally |
+| `doctor` | Read-only environment diagnostics (Node/Git, DDO_HOME, stale index, source conflicts, host skills) |
+| `gc` | Safe garbage collection (`--dry-run` preview by default; `--apply` cleans stale index & expired residue) |
 
 Command stdout is JSON in general (`exec` outputs plain text); exit codes: 0 success, 1 failure or interception, 2 usage error.
 

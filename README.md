@@ -190,6 +190,8 @@ skill 运行在宿主代理中，不是独立的开发代理。核心概念：
 | `status` / `resume` | 查看当前位置与可用命令 / 恢复运行 |
 | `list tasks` / `list workflows` | 列出任务与相位 / 预设与阶段链 |
 | `deps check` | 枚举任务依赖并本机检查 |
+| `doctor` | 只读环境自检（Node/Git、DDO_HOME、index 僵尸指针、本地源冲突、宿主 Skill 探测） |
+| `gc` | 安全垃圾回收（默认 `--dry-run` 预览，`--apply` 清理失效索引与过期残留） |
 
 命令 stdout 通常为 JSON，`exec` 为裸文本指令；退出码 0 成功、1 失败或被拦截、2 用法错误。
 
