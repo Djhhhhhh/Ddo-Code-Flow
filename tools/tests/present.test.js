@@ -13,6 +13,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { escapeRegExp } = require('./_helpers');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 const REPO_ATOM_TASKS = path.join(__dirname, '..', '..', 'atom-tasks');
@@ -119,8 +120,8 @@ test('gate present：统一 payload（静态选项 + dispatch）+ presentedAt �
     assert.equal(g.phase, '02');
     assert.match(g.question, /确认门等待用户决议/);
     const byName = Object.fromEntries(g.options.map((t) => [t.name, t]));
-    assert.match(byName['同意'].dispatch, new RegExp(`^next --state ${sb.statePath} --decision 同意$`));
-    assert.match(byName['驳回'].dispatch, new RegExp(`^rollback --state ${sb.statePath} --stage gate-demo$`));
+    assert.match(byName['同意'].dispatch, new RegExp(`^next --state ${escapeRegExp(sb.statePath)} --decision 同意$`));
+    assert.match(byName['驳回'].dispatch, new RegExp(`^rollback --state ${escapeRegExp(sb.statePath)} --stage gate-demo$`));
     assert.match(byName['提问'].dispatch, /gate interact --state/);
     assert.match(byName['提问'].dispatch, /重新 gate present/);
     const gate = readBack(sb).stages['gate-demo'].gate;

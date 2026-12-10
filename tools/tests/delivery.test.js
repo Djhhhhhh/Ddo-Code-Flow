@@ -13,6 +13,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { normalizeNewlines } = require('./_helpers');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 
@@ -105,13 +106,13 @@ const PR_HEADINGS = ['变更摘要', '主要变更', '验证结果', '风险与�
 const PR_TITLE_FORMAT = '【type】(scope):<中文摘要>';
 
 function prBodyTemplate(prompt) {
-  const match = prompt.match(/```markdown\n(## 变更摘要\n[\s\S]*?)```/);
+  const match = normalizeNewlines(prompt).match(/```markdown\n(## 变更摘要\n[\s\S]*?)```/);
   assert.ok(match, 'exec 必须注入完整 PR 正文模板');
   return match[1];
 }
 
 function headings(md) {
-  return [...md.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  return [...normalizeNewlines(md).matchAll(/^## (.+)$/gm)].map((m) => m[1]);
 }
 
 for (const workflow of ['pr-delivery', 'pr-delivery-issue']) {

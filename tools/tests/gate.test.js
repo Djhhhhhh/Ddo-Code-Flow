@@ -13,6 +13,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { escapeRegExp } = require('./_helpers');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 
@@ -336,7 +337,7 @@ test('status 开门位：gateOptions = 门全部选项（含 in-phase）；avail
     const named = out.availableCommands.filter((o) => o.name);
     assert.deepEqual(named.map((o) => o.name), ['同意', '带修改通过', '驳回']); // 提问（in-phase）不进可执行集
     const rejectCmd = named.find((o) => o.name === '驳回').cmd;
-    assert.match(rejectCmd, new RegExp(`^rollback --state ${sb.statePath} --stage gate-demo$`));
+    assert.match(rejectCmd, new RegExp(`^rollback --state ${escapeRegExp(sb.statePath)} --stage gate-demo$`));
     assert.ok(out.availableCommands.some((o) => o.cmd.includes('run finish') && o.cmd.includes('aborted')));
   } finally {
     cleanup(sb);

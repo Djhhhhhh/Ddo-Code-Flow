@@ -169,8 +169,8 @@ test('预设同名冲突：list workflows 与 run start 双拦截（消息含两
     const lst = cli(['list', 'workflows'], sb);
     assert.equal(lst.status, 1);
     assert.match(lst.stderr, /预设同名冲突: basic/);
-    assert.match(lst.stderr, /builtin: .*workflows\/basic\.json/);
-    assert.match(lst.stderr, /user: .*ddo-home\/workflows\/basic\.json/);
+    assert.match(lst.stderr, /builtin: .*workflows[\\/]basic\.json/);
+    assert.match(lst.stderr, /user: .*ddo-home[\\/]workflows[\\/]basic\.json/);
 
     const start = cli(['run', 'start', '--title', 't', '--workflow', 'basic', '--project', sb.project], sb);
     assert.equal(start.status, 1);
@@ -198,8 +198,8 @@ test('任务同名冲突：run start 启动期拦截（消息含两路径）', (
     const start = cli(['run', 'start', '--title', 't', '--workflow', 'chain', '--project', sb.project], sb);
     assert.equal(start.status, 1);
     assert.match(start.stderr, /原子任务同名冲突: coding/);
-    assert.match(start.stderr, /builtin: .*atom-tasks\/coding/);
-    assert.match(start.stderr, /user: .*ddo-home\/atom-tasks\/coding/);
+    assert.match(start.stderr, /builtin: .*atom-tasks[\\/]coding/);
+    assert.match(start.stderr, /user: .*ddo-home[\\/]atom-tasks[\\/]coding/);
     assert.ok(!fs.existsSync(path.join(sb.project, '.ddo')), '不产生半截 run');
   } finally {
     cleanup(sb);

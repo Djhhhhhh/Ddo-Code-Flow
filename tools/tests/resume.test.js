@@ -12,6 +12,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { escapeRegExp } = require('./_helpers');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 
@@ -130,7 +131,7 @@ test('resume --run-id：完整状态视图（与 status 同构）+ 元数据；�
     assert.deepEqual(out.gateOptions.map((o) => o.name), ['同意', '驳回', '修改', '提问']);
     const named = out.availableCommands.filter((o) => o.name);
     assert.deepEqual(named.map((o) => o.name), ['同意', '驳回']);
-    assert.match(named[0].cmd, new RegExp(`^next --state ${statePath} --decision 同意$`));
+    assert.match(named[0].cmd, new RegExp(`^next --state ${escapeRegExp(statePath)} --decision 同意$`));
 
     const bad = cli(['resume', '--run-id', 'nope'], sb);
     assert.equal(bad.status, 1);

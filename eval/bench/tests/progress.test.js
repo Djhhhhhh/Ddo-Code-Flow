@@ -80,10 +80,11 @@ test('heartbeat：流文件缺失不抛出（spawn 未就绪场景）；渲染�
 
 test('集成 dry-run：progress.jsonl 事件序列完整 + stderr 公告/心跳/预警/轮末清单（--arm-timeout 0.05 触达预警）', async () => {
   const cli = path.join(BENCH, 'cli.js');
+  const evalHome = tmpdir('bench-prog-eval-');
   const args = ['run', '--model', 'progress-test', '--tasks', 'q_regression-trap', '--baseline-sid', 'pt-b', '--ddo-sid', 'pt-d', '--dry-run', '--arm-timeout', '0.05'];
   let out;
   try {
-    const { stdout, stderr } = await execFileP(process.execPath, [cli, ...args], { cwd: BENCH, encoding: 'utf8' });
+    const { stdout, stderr } = await execFileP(process.execPath, [cli, ...args], { cwd: BENCH, encoding: 'utf8', env: { ...process.env, DDO_EVAL_HOME: evalHome } });
     out = JSON.parse(stdout);
     // ① 事件序列（AC-1）：round-start → q-start → arm-turn* → arm-done×2 → q-collect → q-end → round-end
     const events = fs.readFileSync(path.join(out.runsDir, 'progress.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -114,7 +115,8 @@ test('集成 dry-run：progress.jsonl 事件序列完整 + stderr 公告/心跳/
     assert.match(stderr, /\[轮次结束\] 1 题完成：q_regression-trap /);
   } finally {
     if (out && out.roundId) { // 清理测试轮次（DEC-P8）：失败也不留残轮
-      await execFileP(process.execPath, [cli, 'clean', '--run', out.roundId], { cwd: BENCH, encoding: 'utf8' }).catch(() => {});
+      await execFileP(process.execPath, [cli, 'clean', '--run', out.roundId], { cwd: BENCH, encoding: 'utf8', env: { ...process.env, DDO_EVAL_HOME: evalHome } }).catch(() => {});
     }
+    fs.rmSync(evalHome, { recursive: true, force: true });
   }
 });

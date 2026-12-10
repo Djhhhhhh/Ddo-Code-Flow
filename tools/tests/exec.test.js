@@ -11,6 +11,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { escapeRegExp } = require('./_helpers');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 
@@ -241,7 +242,7 @@ test('exec coding 工作目录：worktreePath 非空 → worktree 分支（声�
     const r = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
     assert.equal(r.status, 0);
     assert.match(r.stdout, /## Context: 工作目录/);
-    assert.match(r.stdout, new RegExp(`生效工作目录：${sb.dir.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}`));
+    assert.match(r.stdout, new RegExp(`生效工作目录：${escapeRegExp(sb.dir)}`));
     assert.match(r.stdout, /不得触碰主工作树/);
     assert.doesNotMatch(r.stdout, /不涉及 worktree/);
   } finally {
@@ -263,7 +264,7 @@ test('exec coding 工作目录：worktreePath = projectRoot（新拓扑）→ �
     const r = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
     assert.equal(r.status, 0);
     assert.match(r.stdout, /## Context: 工作目录/);
-    assert.match(r.stdout, new RegExp(`生效工作目录：${sb.dir.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}`));
+    assert.match(r.stdout, new RegExp(`生效工作目录：${escapeRegExp(sb.dir)}`));
     assert.match(r.stdout, /不得触碰主工作树/);
     assert.doesNotMatch(r.stdout, /不涉及 worktree/);
   } finally {
