@@ -44,7 +44,7 @@ test('withLock：连续加解锁 50 次无 FD 残留、写入 PID、锁文件清
 
     t.mock.method(fs, 'openSync', (...args) => {
       const fd = origOpen(...args);
-      if (args[0] === lockFile) {
+      if (args[0] === lockFile && args[1] === 'wx') {
         openFds.add(fd);
         openCount++;
       }

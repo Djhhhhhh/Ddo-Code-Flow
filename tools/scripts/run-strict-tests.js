@@ -2,7 +2,13 @@
 'use strict';
 /**
  * tools/scripts/run-strict-tests.js
- * 跨平台启用 DDO_STATE_STRICT=1 执行核心测试套件（避免 Windows PowerShell / cmd / Unix 环境变量语法差异）。
+ * 跨平台测试运行器（通过 fs.readdirSync 展开 *.test.js，避免 Windows cmd / Node 18-20 通配符不展开，
+ * 并统一跨平台注入 DDO_STATE_STRICT=1）。
+ *
+ * 用法：
+ *   node tools/scripts/run-strict-tests.js                        # 严格模式运行 tools/tests/*.test.js
+ *   node tools/scripts/run-strict-tests.js --no-strict            # 普通模式运行 tools/tests/*.test.js
+ *   node tools/scripts/run-strict-tests.js --dir eval/bench/tests --no-strict
  */
 
 const fs = require('node:fs');
@@ -10,17 +16,24 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const TESTS_DIR = path.join(ROOT, 'tools', 'tests');
+const argv = process.argv.slice(2);
+const strict = !argv.includes('--no-strict');
+const dirIdx = argv.indexOf('--dir');
+const relDir = dirIdx >= 0 && argv[dirIdx + 1] ? argv[dirIdx + 1] : path.join('tools', 'tests');
+const testsDir = path.resolve(ROOT, relDir);
 
-const testFiles = fs.readdirSync(TESTS_DIR)
+const testFiles = fs.readdirSync(testsDir)
   .filter((f) => f.endsWith('.test.js'))
   .sort()
-  .map((f) => path.join(TESTS_DIR, f));
+  .map((f) => path.join(testsDir, f));
+
+const env = { ...process.env };
+if (strict) env.DDO_STATE_STRICT = '1';
 
 const res = spawnSync(process.execPath, ['--test', ...testFiles], {
   cwd: ROOT,
   stdio: 'inherit',
-  env: { ...process.env, DDO_STATE_STRICT: '1' },
+  env,
 });
 
 if (res.error) {
