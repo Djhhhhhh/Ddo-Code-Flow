@@ -8,13 +8,30 @@
 const path = require('path');
 const { spawnSync } = require('node:child_process');
 
-/** 仓库默认分支推断（06 plan §3.2 三档）：origin/HEAD → init.defaultBranch → main 常量兜底。
+/** 仓库默认分支推断：
+ *  origin/HEAD → 仓库本地 init.defaultBranch（--local）→ 仓库已存在 refs/heads/main|master →
+ *  未提交空仓（unborn）HEAD 符号分支 → 全局 init.defaultBranch → main 常量兜底。
  *  gitInfo 与 run start 多仓库注册（--multi-repos）共用。 */
 function inferMainBranch(git) {
   const originHead = git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
   if (originHead.status === 0) {
     const ref = String(originHead.stdout).trim();
     if (ref.startsWith('origin/')) return ref.slice('origin/'.length);
+  }
+  const localDef = git(['config', '--local', '--get', 'init.defaultBranch']);
+  if (localDef.status === 0 && String(localDef.stdout).trim()) {
+    return String(localDef.stdout).trim();
+  }
+  for (const candidate of ['main', 'master']) {
+    const exists = git(['show-ref', '--verify', '--quiet', `refs/heads/${candidate}`]);
+    if (exists.status === 0) return candidate;
+  }
+  const hasHeadCommit = git(['rev-parse', '--verify', '--quiet', 'HEAD']);
+  if (hasHeadCommit.status !== 0) {
+    const unbornHead = git(['symbolic-ref', '--short', 'HEAD']);
+    if (unbornHead.status === 0 && String(unbornHead.stdout).trim()) {
+      return String(unbornHead.stdout).trim();
+    }
   }
   const def = git(['config', '--get', 'init.defaultBranch']);
   if (def.status === 0 && String(def.stdout).trim()) return String(def.stdout).trim();

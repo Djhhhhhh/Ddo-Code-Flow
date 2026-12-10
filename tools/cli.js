@@ -59,10 +59,17 @@ function currentPosition(state, taskName) {
 
 /** 产物路径防逃逸（11 §4）：file 须为 runDir 内相对路径，返回拼接后的绝对路径。 */
 function artifactPath(runDir, file) {
-  if (typeof file !== 'string' || !file || path.isAbsolute(file) || file.split('/').includes('..')) {
+  const normalized = typeof file === 'string' ? file.replace(/\\/g, '/') : '';
+  if (
+    typeof file !== 'string' || !file ||
+    path.isAbsolute(file) || path.win32.isAbsolute(file) ||
+    file.split('/').includes('..') ||
+    file.split(path.sep).includes('..') ||
+    normalized.split('/').includes('..')
+  ) {
     throw new Error(`产物声明非法: ${JSON.stringify(file)}（须为 runDir 内相对路径，禁绝对路径与 ..）`);
   }
-  const joined = path.join(runDir, file);
+  const joined = path.join(runDir, normalized);
   const rel = path.relative(runDir, joined);
   if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`产物声明越界: ${file}`);
   return joined;

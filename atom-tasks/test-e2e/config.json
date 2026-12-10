@@ -24,7 +24,7 @@
       "id": "browser-automation",
       "desc": "宿主浏览器自动化能力（Playwright CLI 可用；自动化 e2e 形态所需）",
       "required": false,
-      "check": "checks/browser-automation.sh",
+      "check": "checks/browser-automation.js",
       "install": "npm install -D playwright && npx playwright install chromium（或全局 npm i -g playwright）"
     }
   ]
