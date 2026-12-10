@@ -235,7 +235,7 @@
           "check": {
             "type": "string",
             "pattern": "^checks/[A-Za-z0-9._-]+$",
-            "description": "检查脚本相对任务目录路径（bash 执行，exit 0=支持）"
+            "description": "检查脚本相对任务目录路径（.js/.cjs/.mjs 由 Node 跨平台原生执行，.sh 由 bash 执行，exit 0=支持）"
           },
           "install": {
             "type": "string",

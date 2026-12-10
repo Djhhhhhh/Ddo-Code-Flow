@@ -123,6 +123,54 @@ test('run start：projectRoot 位于 worktree → git 自动捕获 branch/worktr
   }
 });
 
+test('run start：全局 init.defaultBranch=master 环境下，git init -b main + worktree 仍准确推断 mainBranch=main', () => {
+  const sb = sandbox();
+  try {
+    const fakeGlobalCfg = path.join(sb.dir, 'fake-global.gitconfig');
+    fs.writeFileSync(fakeGlobalCfg, '[init]\n\tdefaultBranch = master\n');
+    const envWithGlobal = { ...process.env, DDO_HOME: sb.ddoHome, GIT_CONFIG_GLOBAL: fakeGlobalCfg };
+
+    fs.mkdirSync(sb.project, { recursive: true });
+    const g = (...a) => spawnSync('git', a, { cwd: sb.project, env: envWithGlobal, encoding: 'utf8' });
+    g('init', '-q', '-b', 'main');
+    g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init');
+    const wt = path.join(sb.dir, 'project-feat-global-polluted');
+    g('worktree', 'add', '-q', wt, '-b', 'feat/ws1-demo');
+
+    const r = spawnSync(process.execPath, [CLI, 'run', 'start', '--title', 't', '--project', wt], {
+      cwd: sb.dir,
+      env: envWithGlobal,
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const state = JSON.parse(fs.readFileSync(JSON.parse(r.stdout).statePath, 'utf8'));
+    assert.equal(state.git.mainBranch, 'main', '不得被全局 init.defaultBranch=master 污染');
+    assert.equal(state.git.branch, 'feat/ws1-demo');
+    assert.equal(state.git.worktreePath, wt);
+
+    // 反向场景：全局 init.defaultBranch=main，但仓库真实主分支为 master + worktree
+    fs.writeFileSync(fakeGlobalCfg, '[init]\n\tdefaultBranch = main\n');
+    const masterRepo = path.join(sb.dir, 'master-repo');
+    fs.mkdirSync(masterRepo, { recursive: true });
+    const gm = (...a) => spawnSync('git', a, { cwd: masterRepo, env: envWithGlobal, encoding: 'utf8' });
+    gm('init', '-q', '-b', 'master');
+    gm('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init');
+    const wtMaster = path.join(sb.dir, 'master-repo-feat');
+    gm('worktree', 'add', '-q', wtMaster, '-b', 'feat/m');
+
+    const rm = spawnSync(process.execPath, [CLI, 'run', 'start', '--title', 'tm', '--project', wtMaster], {
+      cwd: sb.dir,
+      env: envWithGlobal,
+      encoding: 'utf8',
+    });
+    assert.equal(rm.status, 0, rm.stderr);
+    const stMaster = JSON.parse(fs.readFileSync(JSON.parse(rm.stdout).statePath, 'utf8'));
+    assert.equal(stMaster.git.mainBranch, 'master', '仓库真实主分支为 master 时不得被全局 main 覆盖');
+  } finally {
+    cleanup(sb);
+  }
+});
+
 // ---------------------------------------------------------------- 预设校验 fail fast
 
 test('run start：任务不存在 → exit 1（不产生半截 run）', () => {

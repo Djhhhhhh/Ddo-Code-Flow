@@ -107,10 +107,11 @@ function buildZip(entries) {
   return Buffer.concat([...parts, cdBuf, eocd]);
 }
 
-/** 递归收集目录下全部常规文件（含点开头；符号链接跳过——runDir 为 CLI 管理目录，无链接场景）。 */
+/** 递归收集目录下全部常规文件（含点开头；排除临时文件 .tmp-* 与锁文件 *.lock；符号链接跳过）。 */
 function collectEntries(dir, prefix = '') {
   const out = [];
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (ent.name.startsWith('.tmp-') || ent.name.endsWith('.lock')) continue;
     const rel = prefix ? `${prefix}/${ent.name}` : ent.name;
     const abs = path.join(dir, ent.name);
     if (ent.isDirectory()) {

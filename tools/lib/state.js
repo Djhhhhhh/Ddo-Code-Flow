@@ -3,7 +3,27 @@
 
 const fs = require('fs');
 const path = require('path');
-const { atomicWrite } = require('./fsutil');
+const { atomicWrite, withLock } = require('./fsutil');
+
+const heldStateLocks = new Set();
+
+function stateLockPath(statePath) {
+  return path.join(path.dirname(statePath), '.state.lock');
+}
+
+/** 同目录文件锁包装 state 写路径（进程内按规范化锁路径可重入，避免外层 read→modify→write 与 writeState 自锁）。 */
+function withStateLock(statePath, fn) {
+  const lockFile = path.resolve(stateLockPath(statePath));
+  if (heldStateLocks.has(lockFile)) return fn();
+  return withLock(lockFile, () => {
+    heldStateLocks.add(lockFile);
+    try {
+      return fn();
+    } finally {
+      heldStateLocks.delete(lockFile);
+    }
+  });
+}
 
 const REQUIRED_TOP = ['runId', 'title', 'startedAt', 'currentStage', 'stages'];
 // 实际使用的 5 值（12 D4 收敛）：v4 遗留的 skipped/rework/waiting-remote-gate 无写入方无消费方，移除
@@ -14,7 +34,9 @@ function readState(statePath) {
 }
 
 function writeState(statePath, state) {
-  atomicWrite(statePath, `${JSON.stringify(state, null, 2)}\n`);
+  withStateLock(statePath, () => {
+    atomicWrite(statePath, `${JSON.stringify(state, null, 2)}\n`);
+  });
 }
 
 // ---------------------------------------------------------------- v2 加性扩展（schema v2 / STATE-SPEC §3）
@@ -81,7 +103,9 @@ function assertArtifacts(artifacts, stages) {
         if (!f || typeof f !== 'object') throw new Error(`${fw} must be an object`);
         if (
           typeof f.path !== 'string' || !f.path ||
-          path.isAbsolute(f.path) || f.path.split('/').includes('..')
+          path.isAbsolute(f.path) || path.win32.isAbsolute(f.path) ||
+          f.path.split('/').includes('..') || f.path.split(path.sep).includes('..') ||
+          f.path.replace(/\\/g, '/').split('/').includes('..')
         ) {
           throw new Error(`${fw}.path must be a runDir-relative path（禁绝对路径与 ..，I-4）`);
         }
@@ -305,4 +329,4 @@ function assertGate(id, gate) {
   if (gate.closedAt !== undefined && typeof gate.closedAt !== 'string') throw new Error(`${where}.closedAt must be an ISO 8601 string`);
 }
 
-module.exports = { readState, writeState, assertState, STATUS_ENUM, WRITER_ALLOWLIST, strictViolations };
+module.exports = { readState, writeState, withStateLock, stateLockPath, assertState, STATUS_ENUM, WRITER_ALLOWLIST, strictViolations };
