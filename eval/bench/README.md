@@ -17,7 +17,8 @@ profile 装配 ─→ 题库取题 ─→ 双臂沙箱 ─→ headless 执行 �
 | 目录 | 语义 | 提交 |
 |---|---|---|
 | `cli.js` | 唯一入口（`run` / `report` / `clean`），preflight 硬校验 | ✅ |
-| `src/` | 代码，按流水线阶段：`profile`（装配，维度/题单）→ `sandbox`（沙箱）→ `policy`（对等澄清策略）→ `driver`（双臂驱动）→ `collect/`（trajectory·process·token·result 四采集器）→ `report/`（`render.js` 核心集渲染 + 声明单源；`forms.js` 平台形式注册表与 F1–F3 渲染器；`templates/` 仅核心集模板——平台模板随 `atom-tasks/report-<form>/templates/`） | ✅ |
+| `src/` | 代码，按流水线阶段：`profile`（装配，维度/题单）→ `sandbox`（沙箱）→ `policy`（对等澄清策略）→ `driver`（双臂驱动）→ `collect/`（trajectory·process·token·result 四采集器）→ `report/`（`render.js` 核心集渲染 + 声明单源；`forms.js` 平台形式注册表与 F1–F3 渲染器；`templates/` 仅核心集模板——平台模板随 `eval/bench/ddo-pack/atom-tasks/report-<form>/templates/`） | ✅ |
+| `ddo-pack/` | 评测与自媒体工作流包（迁出根内置源）：`workflows/model-quick-eval.json` + `atom-tasks/{eval-prepare,eval-run,report-*}`，经 `scripts/link-ddo-pack.js` 或 `pack install` 挂载 | ✅ |
 | `bank/` | 题库（输入资产）：`core/` 冻结核心集。每题（`q_<slug>/`，目录名 = 题名）= `qpack.json`（唯一机器契约：title/form/track/changeWhitelist/meta）+ `prompt.md`（唯一题面）+ `clarify.json`（同源澄清清单）+ `fixture/`（code 题被测基线，进沙箱）+ `acceptance/`（**不进沙箱**的隐藏验收：`CHECKS.md` 计分总纲；code 题另有 `verify.js`，页面题另有 `probe.js` + `testdata/` 黄金样例与可选 `stub.js` dry-run 桩） | ✅ |
 | `docs/` | 人读规则：`rubric.md`（判定口径）、`prompt-rules.md`（出题层修正规则）、`model-quick-eval.subflow`（流水线机器可读声明） | ✅ |
 | `tests/` | bench 单测 | ✅ |
@@ -60,7 +61,7 @@ node eval/bench/cli.js clean --run <轮次Id>
 
 以下硬校验在编排器启动时执行（`cli.js` `preflight` + `src/profile.js` `assembleProfile`），
 **以代码为唯一事实源**，本节仅转述；preflight 变更时以代码为准同步本节。剧本层
-（`atom-tasks/eval-prepare`）只保留问询期防呆（双臂时双 sid 不等、非 dry_run 无占位 ID），
+（`eval/bench/ddo-pack/atom-tasks/eval-prepare`）只保留问询期防呆（双臂时双 sid 不等、非 dry_run 无占位 ID），
 其余规则引用本节、不在剧本层复制：
 
 | 校验 | 执行点 | 失败行为 |
@@ -84,18 +85,21 @@ node eval/bench/cli.js clean --run <轮次Id>
 ## 用 Ddo-Code-Flow 工作流触发（推荐入口）
 
 评测可以作为一个受管理的 run 直接触发（状态、人工确认门、reporting 收口归档全走引擎）。
-所需预设随本仓库分发：`workflows/model-quick-eval.json`（v1.2.0）+ `atom-tasks/eval-prepare` +
-`atom-tasks/eval-run` + `atom-tasks/report-{sheet,wechat,xiaohongshu}`。
+所需预设已独立收口为评测包：`eval/bench/ddo-pack/workflows/model-quick-eval.json`（v1.2.0）+ `eval/bench/ddo-pack/atom-tasks/{eval-prepare,eval-run,report-align,report-draft,report-sheet,report-wechat,report-xiaohongshu}`，不再混入核心通用内置源。
 
 ```bash
-# 在任意项目目录（skill 快照未含新任务时，显式指向本仓库）：
-node ~/.claude/skills/Ddo-Code-Flow/tools/cli.js run start \
+# 1. 一键注册（软链/挂载到 ~/.ddo/，可自然复用内置 reporting 任务）：
+node eval/bench/scripts/link-ddo-pack.js install
+
+# 2. 启动评测工作流（注册后 guide / list workflows 自动可见）：
+node tools/cli.js run start \
   --title "评测 <model_id>" \
   --workflow model-quick-eval \
-  --tasks-dir <本仓库>/atom-tasks \
-  --workflows-dir <本仓库>/workflows \
   --config eval-prepare.model='"<model_id>"' \
   --config eval-prepare.reports='["wechat"]'   # 可选：装配平台报告任务（缺省 [] 全裁剪）
+
+# 卸载注册：
+node eval/bench/scripts/link-ddo-pack.js uninstall
 ```
 
 链路：`eval-prepare`（问询收集 model / 双 sid / 题单；`reports` 装配旋钮只回显 → `eval-config.json`）

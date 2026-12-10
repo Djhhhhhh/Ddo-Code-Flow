@@ -8,7 +8,7 @@
 - **单臂轮次**（`round.arms = ["baseline"]`）：`run` 在核心集发布后自动执行 agent 复核（2 次独立会话）并调用 finalize 结算（产物见 §2 `<q>/review/`）；`draft` 与 `wechat` 放行渲染（消费 §5.2 的 hybrid 数据投影），`sheet`、`xiaohongshu` 维持拒绝。复核失败可 `cli.js review --round <轮次Id>` 兜底重入。
 
 > 本文件是评测报告层输入与产物契约的**唯一事实源**（issue #94 DEC-7；#100 跟进定位重构）。报告任务
-> （`atom-tasks/report-align|draft|sheet|wechat|xiaohongshu`）与编排器文档一律**引用**本文件，不复制字段口径。
+> （`eval/bench/ddo-pack/atom-tasks/report-align|draft|sheet|wechat|xiaohongshu`）与编排器文档一律**引用**本文件，不复制字段口径。
 > 契约变更规则：输入字段或发布布局变更须先改本文件再改代码；与代码不一致时以本文件为准并修代码。
 > 流程契约：平台物料渲染前必经 **report-align（对齐确认门）→ report-draft（审阅底稿门）**（工作流 dependOn 保证）。
 
@@ -143,7 +143,7 @@ outputs）；部分跳过 → `skipped: false` + notes 逐项记录。字数硬�
 ### 5.6 执行留痕（VA-10）
 
 任务侧留痕 `report-result-wechat.json`（写于 ddo runDir，字段规范 =
-`atom-tasks/report-wechat/report-wechat.output.schema.json`）：
+`eval/bench/ddo-pack/atom-tasks/report-wechat/report-wechat.output.schema.json`）：
 
 | 字段 | 要求 |
 |---|---|

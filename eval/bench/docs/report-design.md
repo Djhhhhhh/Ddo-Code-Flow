@@ -3,7 +3,7 @@
 > 状态：v1.0（2026-11-27，依据作者小红书系列「开源项目分享：一个只管流程的 AI 编码 skill」五页母版提炼）。
 > 本文是 F1 sheet / F2 wechat / F3 xiaohongshu 三种报告形式的**视觉唯一来源**；
 > 输入口径与发布布局（尺寸、文件名、目录）仍以 `report-contract.md` 为准，两文互不重叠。
-> 变更规则：**改风格先改本文档，再改 `src/report/forms.js` 的 DNA 令牌与 `atom-tasks/report-*/templates/`**；
+> 变更规则：**改风格先改本文档，再改 `src/report/forms.js` 的 DNA 令牌与 `eval/bench/ddo-pack/atom-tasks/report-*/templates/`**；
 > 契约层（尺寸/文件名）不受风格变更影响。
 
 ## 1. 风格 DNA（五页母版的共同骨架）
