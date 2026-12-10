@@ -1,6 +1,7 @@
 {
   "name": "test-api",
   "version": "1.0.0",
+  "category": "core",
   "desc": "接口测试执行：检查接口测试计划并执行（req/resp 断言与调通），产出接口测试报告",
   "phases": [
     {

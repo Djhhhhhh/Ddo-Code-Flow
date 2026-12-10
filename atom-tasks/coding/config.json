@@ -1,6 +1,7 @@
 {
   "name": "coding",
   "version": "2.1.0",
+  "category": "core",
   "desc": "按任务清单/plan 实施步骤执行真实代码改动（产物是代码变更本身），完成后经用户确认门放行",
   "phases": [
     {

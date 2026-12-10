@@ -60,25 +60,48 @@ function runResume(f) {
 }
 
 function listTasks(f) {
-  const tasksDir = f['tasks-dir'] ? path.resolve(f['tasks-dir']) : ATOM_TASKS_DIR;
+  const primary = f['tasks-dir'] ? path.resolve(f['tasks-dir']) : ATOM_TASKS_DIR;
+  const srcList = sources.taskSources(primary);
   const tasks = [];
-  for (const name of fs.readdirSync(tasksDir).sort()) {
-    const cfgFile = path.join(tasksDir, name, 'config.json');
-    if (!fs.existsSync(cfgFile)) continue;
-    const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
-    tasks.push({
-      name: cfg.name,
-      version: cfg.version,
-      ...(cfg.desc ? { desc: cfg.desc } : {}),
-      phases: (Array.isArray(cfg.phases) ? cfg.phases : [{ id: '01', type: 'action' }]).map((ph) => ({
-        id: String(ph.id).padStart(2, '0'),
-        ...(ph.summary ? { summary: ph.summary } : {}),
-        type: ph.type === 'human' ? 'human' : 'action',
-      })),
-      ...(Array.isArray(cfg.configurable) && cfg.configurable.length ? { configurable: cfg.configurable } : {}),
-    });
+  const seen = new Map();
+  const conflicts = new Map();
+  const byCategory = {};
+
+  for (const src of srcList) {
+    let entries = [];
+    try { entries = fs.readdirSync(src.dir).sort(); } catch { continue; }
+    for (const name of entries) {
+      const cfgFile = path.join(src.dir, name, 'config.json');
+      if (!fs.existsSync(cfgFile)) continue;
+      const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+      const taskKey = cfg.name || name;
+      const prev = seen.get(taskKey);
+      if (prev && prev.kind !== src.kind && !conflicts.has(taskKey)) {
+        conflicts.set(taskKey, `${prev.kind}: ${prev.dir}；${src.kind}: ${path.join(src.dir, name)}`);
+      }
+      if (!prev) seen.set(taskKey, { kind: src.kind, dir: path.join(src.dir, name) });
+      const category = cfg.category || 'uncategorized';
+      (byCategory[category] = byCategory[category] || []).push(cfg.name);
+      tasks.push({
+        name: cfg.name,
+        version: cfg.version,
+        ...(cfg.category ? { category: cfg.category } : {}),
+        ...(cfg.desc ? { desc: cfg.desc } : {}),
+        phases: (Array.isArray(cfg.phases) ? cfg.phases : [{ id: '01', type: 'action' }]).map((ph) => ({
+          id: String(ph.id).padStart(2, '0'),
+          ...(ph.summary ? { summary: ph.summary } : {}),
+          type: ph.type === 'human' ? 'human' : 'action',
+        })),
+        ...(Array.isArray(cfg.configurable) && cfg.configurable.length ? { configurable: cfg.configurable } : {}),
+        ...(src.kind !== 'builtin' && src.kind !== 'explicit' ? { source: src.kind } : {}),
+      });
+    }
   }
-  return { tasks };
+  if (conflicts.size) {
+    const detail = [...conflicts.entries()].map(([name, where]) => `${name}（${where}）`).join('，');
+    throw new Error(`原子任务同名冲突: ${detail}——重命名或移除冲突源，内置任务不被遮蔽`);
+  }
+  return { tasks, byCategory };
 }
 
 function listWorkflows(f) {

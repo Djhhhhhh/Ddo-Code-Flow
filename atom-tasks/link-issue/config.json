@@ -1,6 +1,7 @@
 {
   "name": "link-issue",
   "version": "2.0.0",
+  "category": "core",
   "desc": "将已合并 PR 与显式指定的 issue 建立评论关联（产出 issue-link）",
   "output": "issue-link.md",
   "configurable": [

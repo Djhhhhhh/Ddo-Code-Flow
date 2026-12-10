@@ -1,6 +1,7 @@
 {
   "name": "create-pr",
   "version": "2.0.0",
+  "category": "deprecated",
   "desc": "推送特性分支、创建 draft PR 并关联 issue（产出 pr-info）",
   "output": "pr-info.md",
   "defaults": {

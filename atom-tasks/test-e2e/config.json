@@ -1,6 +1,7 @@
 {
   "name": "test-e2e",
   "version": "1.0.0",
+  "category": "core",
   "desc": "e2e 测试执行：按计划形态产出人工 e2e 测试指南或通过工具能力自动化执行（自动化依赖本机前置检查通过）",
   "phases": [
     {

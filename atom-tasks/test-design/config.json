@@ -1,6 +1,7 @@
 {
   "name": "test-design",
   "version": "1.0.0",
+  "category": "core",
   "desc": "测试工作流计划阶段：总测试设计 + 按启用能力生成单元/接口/e2e 分层测试计划（经用户确认）",
   "phases": [
     {
@@ -57,7 +58,11 @@
     {
       "key": "capabilities",
       "desc": "启用的测试能力计划（unit/api/e2e 子集；启动追问映射，run start --config 可覆盖；决定链中执行阶段裁剪）",
-      "default": ["unit", "api", "e2e"]
+      "default": [
+        "unit",
+        "api",
+        "e2e"
+      ]
     }
   ]
 }

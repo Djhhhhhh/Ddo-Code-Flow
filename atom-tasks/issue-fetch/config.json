@@ -1,6 +1,7 @@
 {
   "name": "issue-fetch",
   "version": "2.0.0",
+  "category": "optional",
   "desc": "认领并拉取 issue 内容，做需求完整性检查（产出 issue-context）",
   "output": "issue-context.md",
   "defaults": {

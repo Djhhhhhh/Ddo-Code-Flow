@@ -1,6 +1,7 @@
 {
   "name": "test-reporting",
   "version": "1.0.0",
+  "category": "core",
   "desc": "测试工作流收尾：聚合范围、计划与各执行层报告，产出测试总结（链尾无条件阶段）",
   "phases": [
     {

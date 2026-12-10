@@ -1,6 +1,7 @@
 {
   "name": "test-unit",
   "version": "1.0.0",
+  "category": "core",
   "desc": "单元测试执行：检查单元测试计划并执行（串行每批 1-3 条或并行），产出单元测试报告",
   "phases": [
     {

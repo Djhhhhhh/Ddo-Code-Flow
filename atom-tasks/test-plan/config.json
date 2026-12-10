@@ -1,6 +1,7 @@
 {
   "name": "test-plan",
   "version": "2.0.0",
+  "category": "core",
   "desc": "生成两段式 checklist 验收计划（可配 TDD Red 骨架）并经用户确认",
   "phases": [
     {

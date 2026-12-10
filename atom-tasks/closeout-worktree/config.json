@@ -1,6 +1,7 @@
 {
   "name": "closeout-worktree",
   "version": "2.0.0",
+  "category": "hook",
   "desc": "交付链收尾：run 产物入库 → 推进完成 → 免归档收口 → 移除 worktree（保留本地/远程分支）",
   "defaults": {
     "extra_ctx": "",

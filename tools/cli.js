@@ -15,11 +15,12 @@ const subflowCmds = require('./commands/subflow').commands;
 const inspectCmds = require('./commands/inspect').commands;
 const doctorCmds = require('./commands/doctor').commands;
 const gcCmds = require('./commands/gc').commands;
+const packCmds = require('./commands/pack').commands;
 
 // ---------------------------------------------------------------- 命令注册表装配
 
 const byName = new Map(
-  [...inspectCmds, ...runCmds, ...flowCmds, ...gateCmds, ...subflowCmds, ...doctorCmds, ...gcCmds].map((c) => [c.name, c]),
+  [...inspectCmds, ...runCmds, ...flowCmds, ...gateCmds, ...subflowCmds, ...doctorCmds, ...gcCmds, ...packCmds].map((c) => [c.name, c]),
 );
 const PREFERRED_ORDER = [
   'list tasks', 'list workflows',
@@ -28,7 +29,8 @@ const PREFERRED_ORDER = [
   'resume', 'status',
   'gate present', 'gate interact', 'gate auto',
   'subflow start', 'subflow close',
-  'deps check', 'guide', 'doctor', 'gc',
+  'deps check', 'pack list', 'pack install', 'pack remove',
+  'guide', 'doctor', 'gc',
 ];
 const REGISTRY = [
   ...PREFERRED_ORDER.filter((n) => byName.has(n)).map((n) => byName.get(n)),

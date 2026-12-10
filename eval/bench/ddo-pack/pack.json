@@ -1,0 +1,8 @@
+{
+  "name": "ddo-eval-pack",
+  "version": "1.0.0",
+  "description": "模型快速评测与多平台报告工作流包",
+  "minEngineVersion": "2.2.0",
+  "workflowsDir": "workflows",
+  "tasksDir": "atom-tasks"
+}

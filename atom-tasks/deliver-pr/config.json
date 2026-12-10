@@ -1,6 +1,7 @@
 {
   "name": "deliver-pr",
   "version": "2.1.0",
+  "category": "core",
   "desc": "推送特性分支、创建正式 PR（base 可配；multi 模式逐仓库）并经合并确认门放行（产出 pr-info）",
   "phases": [
     {

@@ -1,6 +1,7 @@
 {
   "name": "test-scope",
   "version": "1.0.0",
+  "category": "core",
   "desc": "测试工作流首阶段：设定测试范围（用户输入或读取既有 .state.json）并产出范围确认文档（不多也不少）",
   "phases": [
     {

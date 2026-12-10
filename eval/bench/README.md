@@ -88,8 +88,9 @@ node eval/bench/cli.js clean --run <轮次Id>
 所需预设已独立收口为评测包：`eval/bench/ddo-pack/workflows/model-quick-eval.json`（v1.2.0）+ `eval/bench/ddo-pack/atom-tasks/{eval-prepare,eval-run,report-align,report-draft,report-sheet,report-wechat,report-xiaohongshu}`，不再混入核心通用内置源。
 
 ```bash
-# 1. 一键注册（软链/挂载到 ~/.ddo/，可自然复用内置 reporting 任务）：
-node eval/bench/scripts/link-ddo-pack.js install
+# 1. 一键安装为 Workflow Pack（推荐，天然复用内置 reporting 任务，详见 docs/WORKFLOW-PACK-SPEC.md）：
+node tools/cli.js pack install eval/bench/ddo-pack
+# （或使用轻量软链脚本：node eval/bench/scripts/link-ddo-pack.js install）
 
 # 2. 启动评测工作流（注册后 guide / list workflows 自动可见）：
 node tools/cli.js run start \
@@ -99,7 +100,7 @@ node tools/cli.js run start \
   --config eval-prepare.reports='["wechat"]'   # 可选：装配平台报告任务（缺省 [] 全裁剪）
 
 # 卸载注册：
-node eval/bench/scripts/link-ddo-pack.js uninstall
+node tools/cli.js pack remove ddo-eval-pack
 ```
 
 链路：`eval-prepare`（问询收集 model / 双 sid / 题单；`reports` 装配旋钮只回显 → `eval-config.json`）

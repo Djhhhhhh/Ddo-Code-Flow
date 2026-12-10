@@ -1,6 +1,7 @@
 {
   "name": "git-worktree",
   "version": "2.3.0",
+  "category": "hook",
   "desc": "启动前置动作：冷启动问得 title 后、run start 之前创建 Git 分支与隔离工作树/多仓库隔离容器（注册收敛进 state.git，本任务不产出文件）",
   "defaults": {
     "extra_ctx": "",

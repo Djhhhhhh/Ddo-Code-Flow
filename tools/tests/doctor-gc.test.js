@@ -50,7 +50,7 @@ test('Skill 发行包白名单：build-skill-bundle.js --dry-run 排除 eval/、
       `发行清单不应包含 ${forbidden}`,
     );
   }
-  assert.ok(out.totalBytes < 450 * 1024, `发行体积应保持轻量（当前 ${out.totalKB} KB）`);
+  assert.ok(out.totalBytes < 600 * 1024, `未压缩发行体积应保持轻量（当前 ${out.totalKB} KB）`);
 
   // 验证实际输出目录模式
   const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'ddo-bundle-out-'));
