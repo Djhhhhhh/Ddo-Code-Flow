@@ -132,4 +132,41 @@ function validateArtifact(schema, content) {
   return errors;
 }
 
-module.exports = { loadTaskSchema, renderContract, validateArtifact };
+/**
+ * 加载任务级可选语义校验钩子（WS-9）：
+ * 若 config.validator 显式声明，则要求该文件存在且不越界；否则探测 <taskDir>/validate.js（不存在返回 null）。
+ * 钩子导出：({ runDir, projectRoot, state, phase, files }) => ({ ok, errors?, warnings? })
+ */
+function loadTaskValidator(taskDir, cfg) {
+  const declared = cfg && typeof cfg.validator === 'string' ? cfg.validator : null;
+  const relFile = declared || 'validate.js';
+  if (path.isAbsolute(relFile) || path.win32.isAbsolute(relFile) || relFile.includes('..') || relFile.includes('/') || relFile.includes('\\')) {
+    throw new Error(`任务 validator 声明非法: ${JSON.stringify(relFile)}（须为任务目录内单段 .js 文件名）`);
+  }
+  const hookPath = path.join(taskDir, relFile);
+  if (!fs.existsSync(hookPath)) {
+    if (declared) throw new Error(`任务声明的 validator 脚本不存在: ${hookPath}`);
+    return null;
+  }
+  const resolved = require.resolve(hookPath);
+  delete require.cache[resolved];
+  const mod = require(resolved);
+  const fn = typeof mod === 'function' ? mod : (mod && typeof mod.validate === 'function' ? mod.validate : null);
+  if (!fn) throw new Error(`validator 脚本必须导出函数: ${hookPath}`);
+  return { file: hookPath, fn };
+}
+
+/** 执行语义校验钩子并规范化返回值 { ok, errors, warnings }。 */
+function runTaskValidator(validator, ctx) {
+  const res = validator.fn(ctx);
+  if (!res || typeof res !== 'object') {
+    throw new Error(`validator 返回值非法（须为对象 { ok, errors, warnings }）: ${validator.file}`);
+  }
+  const errors = Array.isArray(res.errors) ? res.errors.map(String) : [];
+  const warnings = Array.isArray(res.warnings) ? res.warnings.map(String) : [];
+  const ok = res.ok === false ? false : errors.length === 0;
+  if (!ok && !errors.length) errors.push(`语义校验未通过（${path.basename(validator.file)}）`);
+  return { ok, errors, warnings };
+}
+
+module.exports = { loadTaskSchema, renderContract, validateArtifact, loadTaskValidator, runTaskValidator };

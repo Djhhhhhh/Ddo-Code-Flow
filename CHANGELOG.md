@@ -13,8 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `plugins/core/` 唯一真相源门面、`tools/scripts/sync-plugin-core.js` 单向同步与校验脚本、`tools/tests/plugin-adapters.test.js` 架构红线守卫（#105 WS-3）。
 - `eval/bench/ddo-pack/` 独立评测工作流包与一键挂载脚本 `eval/bench/scripts/link-ddo-pack.js`（#105 WS-4）。
 - `tools/tests/skill-consistency.test.js` 新增 README 命令参考表与相对路径链接完整性守卫（#105 WS-5）。
+- `doctor` 只读环境诊断命令、`gc` 安全垃圾回收命令（默认 `--dry-run`）、根 `package.json` 精简 `files` 白名单与 `tools/scripts/build-skill-bundle.js` 构建脚本（#105 WS-7）。
+- Workflow Pack 生态规范（`docs/WORKFLOW-PACK-SPEC.md`）、`pack list/install/remove` 命令、首个官方样板 `eval/bench/ddo-pack/pack.json`，以及全部内置原子任务 `category` 生命周期分级（#105 WS-8）。
+- 用户级启动偏好 `tools/lib/preferences.js`（`~/.ddo/preferences.json` → `guide` 快选提示）与 `validate` 可插拔语义校验钩子（`atom-tasks/plan/validate.js`、`atom-tasks/spec/validate.js`，#105 WS-9）。
 
 ### Changed
+- 将 1,792 行 `tools/cli.js` 拆分为入口 + `tools/commands/{run,flow,gate,subflow,inspect,doctor,gc,pack}.js` + `tools/lib/{cli-helpers,status-view}.js`，彻底解除 `sources.js` ↔ `workflow.js` 循环依赖并新增架构 DAG 守卫测试（#105 WS-6）。
 - `plugin/` 重构收口为 `plugins/core/` + `plugins/vscode/`，消除 1,055 行双份拷贝并移除历史 `.vsix` 二进制产物（#105 WS-3）。
 - 将 `model-quick-eval` 与 7 个评测/自媒体原子任务从核心内置源迁出至 `eval/bench/ddo-pack/`，根 `workflows/` 仅保留 5 条通用工程预设（#105 WS-4）。
 - `eval/bench` 测试改用 `DDO_EVAL_HOME` 临时目录完全隔离，不再污染工作区 `.ddo/`（#105 WS-2）。

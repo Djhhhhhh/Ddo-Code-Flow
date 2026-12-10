@@ -217,7 +217,7 @@ skill 运行在宿主代理中，不是独立的开发代理。核心概念：
 任务默认 < 用户级（<DDO_HOME>/atom-tasks.json） < run 级（state.atomTasks）
 ```
 
-新增原子任务时，在 `atom-tasks/<name>/` 下创建 `prompt.md`（指令）、`config.json`（配置），可选 `*.js` 上下文钩子与 `*.output.schema.json` 输出契约。自定义工作流用 JSON 的 `stages` 数组声明任务与 `dependOn` 依赖。
+新增原子任务时，在 `atom-tasks/<name>/` 下创建 `prompt.md`（指令）、`config.json`（配置，支持 `category` 生命周期分级与可选 `validator` 语义校验钩子），可选 `*.js` 上下文钩子、`validate.js` 语义校验钩子与 `*.output.schema.json` 输出契约。领域工作流可通过 Workflow Pack（[docs/WORKFLOW-PACK-SPEC.md](docs/WORKFLOW-PACK-SPEC.md)）以 `pack install` 挂载。用户还可在 `<DDO_HOME>/preferences.json` 保存启动偏好（`worktree` / `workflow` / `type` / `home`），由 `guide` 返回快选提示（仍须显式确认）。
 
 ## 仓库结构
 

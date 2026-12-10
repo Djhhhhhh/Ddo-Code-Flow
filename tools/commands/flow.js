@@ -6,7 +6,7 @@ const path = require('node:path');
 const { readState, writeState, assertState } = require('../lib/state');
 const registry = require('../lib/index-registry');
 const { assemble, mergeConfig } = require('../lib/assemble');
-const { loadTaskSchema, validateArtifact } = require('../lib/output-schema');
+const { loadTaskSchema, validateArtifact, loadTaskValidator, runTaskValidator } = require('../lib/output-schema');
 const { phaseType, nextPhase, readyStages, statusForPhase, buildGate, isAdvancing } = require('../lib/workflow');
 const { activeSubflows } = require('../lib/subflow');
 const { openGates, renderGateOptions, isPresentationValid } = require('../lib/gate');
@@ -67,8 +67,25 @@ function runValidate(f) {
   }
 
   const errors = [];
-  if ((typeof decl === 'string' || Array.isArray(decl.files)) && schema && !missing.length) {
+  const warnings = [];
+  const isCreatePhase = typeof decl === 'string' || Array.isArray(decl.files);
+  if (isCreatePhase && schema && !missing.length) {
     errors.push(...validateArtifact(schema, fs.readFileSync(resolved[0], 'utf8')));
+  }
+  // 可插拔语义校验钩子（WS-9）：结构校验通过后追加执行，不改变 updates 弱校验语义
+  if (isCreatePhase && !missing.length && !errors.length) {
+    const validator = loadTaskValidator(taskDir, cfg);
+    if (validator) {
+      const hookRes = runTaskValidator(validator, {
+        runDir,
+        projectRoot: (state.dirs && state.dirs.projectRoot) || null,
+        state,
+        phase,
+        files: resolved,
+      });
+      if (hookRes.warnings.length) warnings.push(...hookRes.warnings);
+      if (!hookRes.ok) errors.push(...hookRes.errors);
+    }
   }
 
   if (missing.length || errors.length) {
@@ -77,9 +94,9 @@ function runValidate(f) {
     if (errors.length) detail.push(`结构: ${errors.join('；')}`);
     process.stderr.write(`[校验不通过] ${detail.join('，')}\n`);
     process.exitCode = 1;
-    return { validated: false, missing, errors };
+    return { validated: false, missing, errors, ...(warnings.length ? { warnings } : {}) };
   }
-  return { validated: true };
+  return warnings.length ? { validated: true, warnings } : { validated: true };
 }
 
 function runRollback(f) {

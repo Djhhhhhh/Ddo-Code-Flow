@@ -217,7 +217,7 @@ Atom-task configuration resolves across three layers (scalars override; `rules` 
 task defaults < user level (<DDO_HOME>/atom-tasks.json) < run level (state.atomTasks)
 ```
 
-To add an atom task, create `prompt.md` (instructions) and `config.json` (config) under `atom-tasks/<name>/`; optional `*.js` context hooks and `*.output.schema.json` output contracts. Custom workflows declare tasks and `dependOn` dependencies in a JSON `stages` array.
+To add an atom task, create `prompt.md` (instructions) and `config.json` (config, supporting `category` lifecycle classification and optional `validator` semantic hook) under `atom-tasks/<name>/`; optional `*.js` context hooks, `validate.js` semantic hooks, and `*.output.schema.json` output contracts. Domain workflows can be mounted via Workflow Packs ([WORKFLOW-PACK-SPEC.md](WORKFLOW-PACK-SPEC.md)) using `pack install`. Users can also store startup defaults (`worktree` / `workflow` / `type` / `home`) in `<DDO_HOME>/preferences.json` so `guide` surfaces quick-select hints (explicit confirmation is still required).
 
 ## Repository layout
 

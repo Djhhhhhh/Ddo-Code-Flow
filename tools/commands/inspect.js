@@ -8,6 +8,7 @@ const registry = require('../lib/index-registry');
 const sources = require('../lib/sources');
 const { readDependencies, checkDependencies } = require('../lib/deps');
 const { statusView, runMeta, tryLoadState, resumeRow } = require('../lib/status-view');
+const { readPreferences } = require('../lib/preferences');
 const { ATOM_TASKS_DIR, NAME_RE, UsageError, tasksDirFor } = require('../lib/cli-helpers');
 
 function runStatus(f) {
@@ -185,6 +186,7 @@ function runGuide(f) {
   }));
   const discovered = runResume(f);
   const running = discovered.runs.map((r) => ({ ...r, resumeCommand: `resume --run-id ${r.runId}` }));
+  const savedDefaults = readPreferences();
   return {
     startupCheck: {
       running,
@@ -193,6 +195,18 @@ function runGuide(f) {
         ? '存在运行中的 run：先向用户呈现「继续（各行 resumeCommand）/ 新开（按 questions 引导）」，选定后代跑对应命令；继续则跑 resumeCommand 后按其 availableCommands 接续'
         : '无运行中的 run：直接按 questions 逐问引导',
     },
+    ...(savedDefaults ? {
+      savedDefaults,
+      quickSelect: {
+        summary: [
+          savedDefaults.worktree ? `worktree=${savedDefaults.worktree}` : null,
+          savedDefaults.workflow ? `workflow=${savedDefaults.workflow}` : null,
+          savedDefaults.type ? `type=${savedDefaults.type}` : null,
+          savedDefaults.home ? `home=${savedDefaults.home}` : null,
+        ].filter(Boolean).join(' · '),
+        hint: '检测到 ~/.ddo/preferences.json 已保存用户偏好：可在收集 goal 后提供「沿用默认配置」快选，但仍须获得用户显式确认启动配置，不得跳过确认直接 run start',
+      },
+    } : {}),
     questions: [
       { id: 'goal', question: '本次要做什么？一句话即为 --title（worktree 场景下同时是分支名的语义来源）', freeText: true },
       guideWorktreeQuestion(tasksDir),
