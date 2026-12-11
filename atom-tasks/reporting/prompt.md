@@ -1,14 +1,17 @@
-# reporting
+# 执行总结报告（Reporting）
 
-> 汇总各阶段产物与验证结果，生成本次 run 的 execution-report。
+> 定位：负责基于客观运行事实（`state`、`usage`、产物清单、`git diff` 与测试/审阅报告）产出倒金字塔一页纸 `execution-report.md`，统一覆盖研发、非代码与测试工作流；不负责照搬 `spec`/`plan` 全文，不负责代码改动或推送。
 
-## 指令
+## 执行步骤
 
-按 output schema 的 sections 组织 execution-report.md，填充：
-
-1. run 元数据：state 中的 runId、title、startedAt、currentStage、stages 概览；
-2. 产物清单：run 目录下实际存在的各阶段产物（spec/plan/test-plan/tasks/verification.log 等）与路径；
-3. 验证摘要：从 Context 的验证日志推导通过/失败计数（日志缺失则写「验证未执行」）；
-4. 上下文缺失：Context Summary 的「上下文缺失」列表（如存在）；
-5. 决策日志：原样引用 state 的历史与关键事件；
-6. 显式链接各核心产物文件。
+1. **只消费客观事实**：基于上方注入的 `state`、`usage` 汇总、`runDir` 真实产物清单、`git diff --stat` 与轻量摘要报告撰写；**不要重读并照搬 `spec.md`、`plan.md`、`plans/*.md`、`research.md` 全文**（在索引节给出相对链接即可）。
+2. **编写 `<runDir>/execution-report.md`（倒金字塔一页纸）**：
+   - 顶部一行元信息：`> Run: <id>｜Workflow: <workflow>｜状态: <状态>｜分支/目录: <branch / workdir>`（若为 `subflow`，注明父 Run ID）；
+   - `## 交付结论`（必填）：3 行以内结论——完成了什么、当前是否可直接交付/合并、有无阻断项；
+   - `## 产出与验证`（必填）：
+     - 研发链（`basic`）：代码改动范围 + 真实命令/单测退出码与统计 + 审阅结论（如有）；
+     - 非代码链（`general`）：核心产出物路径/体积 + 真实性核查结果；
+     - 测试链（`test` 独立或 `subflow`）：用分层测试矩阵表呈现 `test-unit` / `test-api` / `test-e2e` 状态、通过/失败/跳过统计与报告链接；
+   - `## 阶段与产物索引`（必填）：仅列出本 run 实际经过的阶段与 `runDir` 真实存在的产物链接；
+   - `## 关键决策`（可选）与 `## 遗留与下一步`（可选）：有真实内容才写，无则整体省略。
+3. **校验与推进**：执行 `validate`，通过后执行 `next`。

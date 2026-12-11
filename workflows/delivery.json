@@ -1,0 +1,8 @@
+{
+  "name": "delivery",
+  "version": "1.0.0",
+  "description": "独立 Git 交付快捷链：按仓库规范提交、推送、可选提 PR/MR 与收口 worktree",
+  "stages": [
+    { "task": "git-delivery", "dependOn": [] }
+  ]
+}

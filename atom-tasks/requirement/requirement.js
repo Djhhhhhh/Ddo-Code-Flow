@@ -1,23 +1,15 @@
 'use strict';
-// requirement 的 ctx 引擎（D12：执行时基于唯一事实源动态计算）。
+// requirement 的 ctx 引擎（松耦合：注入 workdir 与 state.title 兜底目标线索）。
 
-const fs = require('fs');
-const path = require('path');
-
-const WANTED = [["Issue Context", "issue-context.md", false]];
+const { resolveWorkdir } = require('../../tools/lib/workdir');
 
 module.exports = {
-  assemble({ statePath, sections }) {
-    const runDir = path.dirname(statePath);
-    const ctxParts = [];
-    for (const [title, file, required] of WANTED) {
-      const p = path.join(runDir, file);
-      if (fs.existsSync(p)) {
-        ctxParts.push(`## Context: ${title}\n\n${fs.readFileSync(p, 'utf8').trim()}`);
-      } else if (required) {
-        throw new Error(`必需上下文缺失: ${p}`);
-      }
+  assemble({ state, statePath, sections }) {
+    const ctxParts = [resolveWorkdir(state, statePath).ctx];
+    if (state && state.title) {
+      ctxParts.push(`## Context: 启动目标线索\n\n- Run Title：${state.title}`);
     }
+
     const parts = [];
     if (sections.preamble) parts.push(sections.preamble);
     if (sections.instruction) parts.push(sections.instruction);

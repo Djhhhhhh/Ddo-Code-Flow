@@ -1,0 +1,38 @@
+{
+  "name": "research",
+  "version": "1.0.0",
+  "category": "core",
+  "desc": "融合 Technical Spike 与 Deep Research 的多轮交叉取证调研，输出实证发现、按标尺对比、建议与来源置信度",
+  "positioning": "负责针对未知技术选型、业界实践或系统现状做系统化多源取证并提出条件式建议；不替用户拍板最终方案，不做详细工程设计与文件变更清单",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "多轮内外交叉取证并生成 research.md",
+      "type": "action",
+      "output": "research.md"
+    },
+    {
+      "id": "02",
+      "summary": "调研审阅与方向决策门（同意 / 补充调研 / 提问 / 驳回）",
+      "type": "human",
+      "output": { "updates": ["research.md"] },
+      "gate": {
+        "options": [
+          { "name": "同意", "desc": "认可调研结论并选定后续方向，放行下一阶段", "action": "next --decision 同意" },
+          { "name": "补充调研", "desc": "按用户指定新问题或盲区追加定向取证，更新 research.md 后重审", "action": "in-phase" },
+          { "name": "提问", "desc": "只读答疑，不修改文档与确认状态", "action": "in-phase" },
+          { "name": "驳回", "desc": "回滚 research 阶段，调整调研范围后重新取证", "action": "rollback --stage research" }
+        ]
+      }
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "动手检索前先拆解 3~5 个具体子问题并确立评估标尺与权重，禁止先定结论再凑证据",
+      "每个候选路线必须同时检索正方优势与反面踩坑/局限/License 风险，优先一手官方文档、源码与 Issue",
+      "客观实证发现与主观推荐建议严格分离；多方案对比末列只能写「建议」，不代用户拍板",
+      "信息不足或存在未消解矛盾时必须如实写入「证据缺口」，禁止脑补；临时 PoC 脚本默认一次性丢弃不混入生产代码"
+    ]
+  }
+}

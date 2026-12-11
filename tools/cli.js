@@ -158,7 +158,9 @@ function runGuarded(cmd, flags, extra) {
   const before = fs.existsSync(statePath) ? readState(statePath) : null;
   const result = cmd.run(flags, extra);
   if (!fs.existsSync(statePath)) {
-    if (!(before && before.ephemeral === true && cmd.name === 'run finish')) {
+    const allowedRemoved = cmd.name === 'run finish'
+      && ((before && before.ephemeral === true) || flags['cleanup-worktree'] === true);
+    if (!allowedRemoved) {
       process.stderr.write(`[STRICT] 命令 ${cmd.name} 执行后 state 文件不存在（越白名单写/删）: ${statePath}\n`);
       process.exitCode = 1;
     }

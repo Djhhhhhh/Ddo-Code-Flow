@@ -55,10 +55,25 @@ function linkOrCopy(src, dest, isDir) {
   }
 }
 
-function removeEntry(dest) {
+function isUnderPackRoot(target) {
+  const rel = path.relative(PACK_ROOT, path.resolve(target));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function removeEntry(dest, { verifyPackOwner = false } = {}) {
   try {
     const st = fs.lstatSync(dest);
-    if (st.isSymbolicLink() || st.isFile()) fs.unlinkSync(dest);
+    if (st.isSymbolicLink()) {
+      if (verifyPackOwner) {
+        const rawTarget = fs.readlinkSync(dest);
+        const resolved = path.resolve(path.dirname(dest), rawTarget);
+        if (!isUnderPackRoot(resolved)) return false;
+      }
+      fs.unlinkSync(dest);
+      return true;
+    }
+    if (verifyPackOwner) return false;
+    if (st.isFile()) fs.unlinkSync(dest);
     else fs.rmSync(dest, { recursive: true, force: true });
     return true;
   } catch {
@@ -93,11 +108,11 @@ function uninstall() {
 
   for (const wf of workflows) {
     const dest = path.join(home, 'workflows', wf);
-    if (removeEntry(dest)) removed.workflows.push(wf.replace(/\.json$/, ''));
+    if (removeEntry(dest, { verifyPackOwner: true })) removed.workflows.push(wf.replace(/\.json$/, ''));
   }
   for (const t of tasks) {
     const dest = path.join(home, 'atom-tasks', t);
-    if (removeEntry(dest)) removed.tasks.push(t);
+    if (removeEntry(dest, { verifyPackOwner: true })) removed.tasks.push(t);
   }
   process.stdout.write(JSON.stringify({ ok: true, action: 'uninstall', ...removed }, null, 2) + '\n');
 }

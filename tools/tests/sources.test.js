@@ -58,7 +58,7 @@ test('list workflows 缺省合并：user 预设可见且标 source:user；builti
     const out = JSON.parse(cli(['list', 'workflows'], sb).stdout);
     const names = out.workflows.map((w) => w.name);
     assert.ok(names.includes('ones-d'), 'user 预设应出现在缺省清单');
-    assert.ok(names.includes('basic') && names.includes('standard'), '内置预设不因合并消失');
+    assert.ok(names.includes('basic') && names.includes('general') && names.includes('delivery'), '内置预设不因合并消失');
     const userRow = out.workflows.find((w) => w.name === 'ones-d');
     assert.equal(userRow.source, 'user');
     const basicRow = out.workflows.find((w) => w.name === 'basic');

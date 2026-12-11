@@ -14,18 +14,26 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const ENGINE_CLI = path.join(REPO_ROOT, 'tools', 'cli.js');
 const LINK_SCRIPT = path.join(REPO_ROOT, 'eval', 'bench', 'scripts', 'link-ddo-pack.js');
 
-test('核心内置源净化：workflows/ 仅 5 条通用工程预设，atom-tasks/ 不含 eval-* 与 report-*', () => {
+test('核心内置源净化：workflows/ 仅 4 条正交预设，atom-tasks/ 仅 14 个 GA 任务且不含 eval-* 与 report-*，packs/tasking/ 结构合法', () => {
   const workflows = fs.readdirSync(path.join(REPO_ROOT, 'workflows'))
     .filter((f) => f.endsWith('.json'))
     .map((f) => f.replace(/\.json$/, ''))
     .sort();
-  assert.deepEqual(workflows, ['basic', 'pr-delivery', 'pr-delivery-issue', 'standard', 'test']);
+  assert.deepEqual(workflows, ['basic', 'delivery', 'general', 'test']);
 
   const tasks = fs.readdirSync(path.join(REPO_ROOT, 'atom-tasks'), { withFileTypes: true })
     .filter((d) => d.isDirectory() && !d.name.startsWith('_'))
-    .map((d) => d.name);
+    .map((d) => d.name)
+    .sort();
+  assert.equal(tasks.length, 14);
   const leaked = tasks.filter((t) => t.startsWith('eval-') || t.startsWith('report-'));
   assert.deepEqual(leaked, [], `核心 atom-tasks/ 不应残留评测/自媒体任务: ${leaked.join(', ')}`);
+
+  // packs/tasking/ 孵化包结构校验
+  const taskingPack = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packs', 'tasking', 'pack.json'), 'utf8'));
+  assert.equal(taskingPack.name, 'tasking');
+  assert.ok(fs.existsSync(path.join(REPO_ROOT, 'packs', 'tasking', 'atom-tasks', 'task-decompose', 'config.json')));
+  assert.ok(fs.existsSync(path.join(REPO_ROOT, 'packs', 'tasking', 'workflows', 'basic-tasked.json')));
 
   // 未挂载 pack 时，guide 与 list workflows 不含 model-quick-eval
   const ddoHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ddo-clean-home-'));
@@ -36,7 +44,7 @@ test('核心内置源净化：workflows/ 仅 5 条通用工程预设，atom-task
     });
     assert.equal(r.status, 0, r.stderr);
     const out = JSON.parse(r.stdout);
-    assert.deepEqual(out.workflows.map((w) => w.name).sort(), ['basic', 'pr-delivery', 'pr-delivery-issue', 'standard', 'test']);
+    assert.deepEqual(out.workflows.map((w) => w.name).sort(), ['basic', 'delivery', 'general', 'test']);
   } finally {
     fs.rmSync(ddoHome, { recursive: true, force: true });
   }

@@ -1,22 +1,16 @@
 {
   "name": "test-api",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "category": "core",
-  "desc": "接口测试执行：检查接口测试计划并执行（req/resp 断言与调通），产出接口测试报告",
-  "phases": [
-    {
-      "id": "01",
-      "summary": "执行接口测试计划并产出报告",
-      "type": "action",
-      "output": "api-test-report.md"
-    }
-  ],
+  "desc": "执行接口集成测试、清理临时服务与数据并产出脱敏的 api-test-report.md",
+  "positioning": "负责按测试设计执行 API 集成测试、验证状态码/响应体/边界条件并产出脱敏报告；严禁私改业务代码，结束后必须停止临时测试服务并清理测试脏数据",
+  "output": "api-test-report.md",
   "defaults": {
     "extra_ctx": "",
     "rules": [
-      "按计划执行，不越层（页面/客户端端到端操作不在本阶段范围）",
-      "每项接口必须同时覆盖：req 可发出、resp 符合断言、链路调通",
-      "失败项如实记录（含状态码/响应体摘要），不得粉饰为通过"
+      "严禁私自修改被测业务源码或放宽断言造假通过",
+      "凡本次测试拉起的本地服务进程（HTTP/mock server/临时容器）与写入的测试脏数据，必须在落盘汇报前关闭并清理干净并在报告声明",
+      "报告中任何 Authorization、Bearer Token、Cookie、API Key、密码字段必须替换为 *** 脱敏后再落盘"
     ]
   }
 }

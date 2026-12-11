@@ -102,7 +102,7 @@ function scanProjectRuns(projectRoot, cutoffMs, candidates, skipped) {
   }
 }
 
-function scanTmpRuns(tmpRoot, activeIndexIds, cutoffMs, candidates, skipped) {
+function scanTmpRuns(tmpRoot, activeIndexIds, activeIndexDirs, cutoffMs, candidates, skipped) {
   if (!fs.existsSync(tmpRoot)) return;
   let types = [];
   try { types = fs.readdirSync(tmpRoot, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort(); } catch { return; }
@@ -116,7 +116,7 @@ function scanTmpRuns(tmpRoot, activeIndexIds, cutoffMs, candidates, skipped) {
       const runDir = path.join(typeDir, runName);
       const state = readStateSafe(path.join(runDir, '.state.json'));
       const runId = (state && state.runId) || runName;
-      if (activeIndexIds.has(runId) || isRunActive(state)) {
+      if (activeIndexIds.has(runId) || activeIndexDirs.has(path.resolve(runDir)) || isRunActive(state)) {
         skipped.push({ path: runDir, kind: 'tmp-run', runId, reason: 'active-run' });
         continue;
       }
@@ -151,12 +151,14 @@ function runGc(f) {
   const index = registry.readAll();
   const staleRunIds = [];
   const activeIndexIds = new Set();
+  const activeIndexDirs = new Set();
   for (const [runId, entry] of Object.entries(index)) {
     const sp = entry && entry.statePath;
     if (!sp || !fs.existsSync(sp)) {
       staleRunIds.push(runId);
     } else {
       activeIndexIds.add(runId);
+      activeIndexDirs.add(path.resolve(path.dirname(sp)));
     }
   }
 
@@ -164,7 +166,7 @@ function runGc(f) {
   const candidates = [];
   const skipped = [];
   scanProjectRuns(projectRoot, cutoffMs, candidates, skipped);
-  scanTmpRuns(tmpRoot, activeIndexIds, cutoffMs, candidates, skipped);
+  scanTmpRuns(tmpRoot, activeIndexIds, activeIndexDirs, cutoffMs, candidates, skipped);
 
   let removedIndex = 0;
   let reclaimedFiles = 0;

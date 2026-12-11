@@ -13,6 +13,8 @@ const sources = require('../lib/sources');
 const { activeSubflows } = require('../lib/subflow');
 const journal = require('../lib/journal');
 const { gitInfo, inferMainBranch } = require('../lib/git-info');
+const { createWorktree, assertCleanupSafe, cleanupWorktree } = require('../lib/worktree');
+const { readPreferences } = require('../lib/preferences');
 const {
   ATOM_TASKS_DIR, WORKFLOWS_DIR, NAME_RE, UsageError, nowIso, stageIdOf, phaseOf,
 } = require('../lib/cli-helpers');
@@ -77,7 +79,7 @@ function buildMultiGit(list, container) {
 function runStart(f) {
   const workflowName = f.workflow === undefined ? 'basic' : f.workflow;
   const type = f.type === undefined ? 'feat' : f.type;
-  const project = f.project ? path.resolve(f.project) : process.cwd();
+  let project = f.project ? path.resolve(f.project) : process.cwd();
   const workflowsDir = f['workflows-dir'] ? path.resolve(f['workflows-dir']) : WORKFLOWS_DIR;
   const tasksDir = f['tasks-dir'] ? path.resolve(f['tasks-dir']) : ATOM_TASKS_DIR;
   if (!NAME_RE.test(type)) throw new UsageError(`--type 非法: ${type}`);
@@ -88,23 +90,24 @@ function runStart(f) {
   if (ephemeral && f['dir-name'] !== undefined) {
     throw new UsageError('--dir-name 与 --ephemeral 互斥：临时模式运行材料即删，语义目录名无意义');
   }
-  let multiGit = null;
-  if (f['multi-repos'] !== undefined) {
-    if (!f.project) throw new UsageError('--multi-repos 需与 --project <容器绝对路径> 同用（容器即 projectRoot）');
-    multiGit = buildMultiGit(f['multi-repos'], project);
-  }
 
+  // 先完成预设与旋钮校验（fail-fast，避免参数非法时留下已创建的 worktree）
   const preset = loadWorkflowMerged(f['workflows-dir'] ? workflowsDir : null, workflowName);
   const startedAt = nowIso();
   const runId = registry.freshRunId();
 
   const atomTasks = {};
+  const userPrefs = readPreferences();
+  const prefTasks = (userPrefs && userPrefs.atomTasks) || {};
   for (const s of preset.stages) {
     try {
       const cfg = sources.readTaskConfig(tasksDir, s.task);
       for (const c of Array.isArray(cfg.configurable) ? cfg.configurable : []) {
         if (c && c.key && c.default !== undefined) {
           atomTasks[s.task] = { ...(atomTasks[s.task] || {}), [c.key]: c.default };
+        }
+        if (c && c.key && prefTasks[s.task] && prefTasks[s.task][c.key] !== undefined) {
+          atomTasks[s.task] = { ...(atomTasks[s.task] || {}), [c.key]: prefTasks[s.task][c.key] };
         }
       }
     } catch { /* expandStages 统一校验 */ }
@@ -120,6 +123,29 @@ function runStart(f) {
 
   const stages = expandStages(effectivePreset, tasksDir, startedAt);
   const { currentStage, openedGates } = activateStarts(stages, tasksDir, startedAt);
+
+  // 引擎原生 worktree 生命周期（--worktree single|release-dev|multi）
+  const wtMode = f.worktree === undefined ? 'none' : f.worktree;
+  let createdWt = null;
+  if (wtMode !== 'none') {
+    createdWt = createWorktree({
+      mode: wtMode,
+      projectRoot: project,
+      title: f.title,
+      type,
+      branch: f.branch,
+      baseBranch: f['base-branch'],
+      worktreeDir: f['worktree-dir'],
+      multiRepos: f['multi-repos'],
+    });
+    if (createdWt && createdWt.projectRoot) project = createdWt.projectRoot;
+  }
+
+  let multiGit = null;
+  if (f['multi-repos'] !== undefined) {
+    if (!f.project && !createdWt) throw new UsageError('--multi-repos 需与 --project <容器绝对路径> 或 --worktree multi 同用');
+    multiGit = buildMultiGit(f['multi-repos'], project);
+  }
 
   const dirName = f['dir-name'] || runId;
   const runDir = ephemeral
@@ -157,6 +183,7 @@ function runStart(f) {
   return {
     runId, title: state.title, statePath, workflow: preset.name, currentStage, openedGates,
     atomTasks,
+    ...(createdWt ? { worktree: createdWt } : {}),
     ...(prunedStages && prunedStages.length ? { prunedStages } : {}),
   };
 }
@@ -186,6 +213,9 @@ function runFinish(f) {
     return { blocked: 'subflow-active', subflows: activeSf };
   }
   const noArchive = f['no-archive'] === true;
+  const doCleanupWt = f['cleanup-worktree'] === true;
+  const forceCleanup = f.force === true;
+  if (doCleanupWt) assertCleanupSafe({ state, force: forceCleanup });
   if (state.ephemeral === true) {
     const runDir = (state.dirs && state.dirs.runDir) || path.dirname(statePath);
     try {
@@ -199,7 +229,11 @@ function runFinish(f) {
       throw e;
     }
     registry.unregister(state.runId);
-    return { finished: state.runId, finalStatus, ephemeral: true, deleted: true };
+    const worktreeCleanup = doCleanupWt ? cleanupWorktree({ state, force: forceCleanup }) : undefined;
+    return {
+      finished: state.runId, finalStatus, ephemeral: true, deleted: true,
+      ...(worktreeCleanup ? { worktreeCleanup } : {}),
+    };
   }
   const runDir = (state.dirs && state.dirs.runDir) || path.dirname(statePath);
   journal.appendAudit(runDir, { event: 'finished', command: 'run finish', detail: finalStatus, at: nowIso() });
@@ -220,37 +254,49 @@ function runFinish(f) {
     state.currentStage = [];
     writeState(statePath, state);
   }
-  return { finished: state.runId, finalStatus, archived: !noArchive };
+  const worktreeCleanup = doCleanupWt ? cleanupWorktree({ state, force: forceCleanup }) : undefined;
+  return {
+    finished: state.runId, finalStatus, archived: !noArchive,
+    ...(worktreeCleanup ? { worktreeCleanup } : {}),
+  };
 }
 
 const commands = [
   {
     name: 'run start',
-    summary: '按预设装配启动 run：物化 .state.json + 注册 index（06）；--ephemeral 临时模式材料落 ~/.ddo/tmp；--multi-repos 多仓库隔离注册',
-    usage: 'run start --title <text> [--workflow basic] [--type feat] [--dir-name <name>] [--ephemeral] [--project <path>] [--multi-repos <path[,path...]>] [--config <task>.<key>=<JSON>] [--workflows-dir <path>] [--tasks-dir <path>]',
+    summary: '按预设装配启动 run：物化 .state.json + 注册 index；--worktree 原生建分支与隔离工作树；--ephemeral 临时模式材料落 ~/.ddo/tmp',
+    usage: 'run start --title <text> [--workflow basic] [--type feat] [--worktree none|single|release-dev|multi] [--branch <name>] [--base-branch <name>] [--worktree-dir <absDir>] [--dir-name <name>] [--ephemeral] [--project <path>] [--multi-repos <path[,path...]>] [--config <task>.<key>=<JSON>] [--workflows-dir <path>] [--tasks-dir <path>]',
     options: [
       { flag: '--title', desc: 'run 标题（一句话描述，进 state 与 history）', required: true },
       { flag: '--workflow', desc: 'workflow 预设名（workflows/<name>.json，缺省 basic）' },
       { flag: '--type', desc: 'run 类型（目录第一段，缺省 feat）' },
+      { flag: '--worktree', desc: '隔离工作树模式：none（缺省）| single | release-dev | multi' },
+      { flag: '--branch', desc: '指定分支名（--worktree 非 none 时使用；非 ASCII 标题须传此项）' },
+      { flag: '--base-branch', desc: '基线分支名（--worktree release-dev 时必填）' },
+      { flag: '--worktree-dir', desc: '工作树/容器父目录（缺省主仓库上一级目录）' },
       { flag: '--dir-name', desc: '运行目录名（目录第二段，缺省 runId；与 --ephemeral 互斥）' },
-      { flag: '--config', desc: '运行级旋钮覆盖：<task>.<key>=<JSON>，可重复（如 --config test-design.capabilities=\'["unit"]\'）；校验任务在链、键已声明，defaults 预填后应用（同键后者胜）' },
-      { flag: '--ephemeral', desc: '布尔旗标：临时模式——项目内不创建 runId 目录，运行材料（含 .state.json）落 ~/.ddo/tmp/<type>/<runId>/，run finish 后直接删除（蕴含免归档；适合过程信息无需保留的流程型 run）' },
+      { flag: '--config', desc: '运行级旋钮覆盖：<task>.<key>=<JSON>，可重复' },
+      { flag: '--ephemeral', desc: '布尔旗标：临时模式——材料落 ~/.ddo/tmp/<type>/<runId>/，run finish 后删除' },
       { flag: '--project', desc: '项目根（缺省 cwd）；multi 模式下为隔离容器根' },
-      { flag: '--multi-repos', desc: '多仓库隔离注册：主检出路径逗号分隔（首位=主仓库），须与 --project <容器> 同用；逐仓库校验全或无，state.git 物化为 multiRepo/container/repos' },
+      { flag: '--multi-repos', desc: '多仓库主检出路径逗号分隔（首位=主仓库），与 --project <容器> 或 --worktree multi 同用' },
       { flag: '--workflows-dir', desc: '预设根目录（缺省仓库 workflows/；测试用）' },
       { flag: '--tasks-dir', desc: '原子任务根目录（缺省仓库 atom-tasks/；测试用）' },
     ],
+    booleanFlags: ['ephemeral'],
     run: runStart,
   },
   {
     name: 'run finish',
-    summary: '结束迁移：runDir 整目录 zip 归档 → history 追加 → index 移除（--no-archive 免归档；临时模式 run 改走删除分支）',
-    usage: 'run finish --state <path> --status <done|aborted|failed> [--no-archive]',
+    summary: '结束迁移：runDir 整目录 zip 归档 → history 追加 → index 移除（--cleanup-worktree 可选清理隔离 worktree）',
+    usage: 'run finish --state <path> --status <done|aborted|failed> [--no-archive] [--cleanup-worktree] [--force]',
     options: [
       { flag: '--state', desc: '.state.json 绝对路径', required: true },
       { flag: '--status', desc: '终态：done（完成）| aborted（用户中止）| failed（失败终止）', required: true },
-      { flag: '--no-archive', desc: '布尔旗标：跳过用户级 history 归档（runId 目录 zip 与 runs.jsonl 追加）；index 移除与 currentStage 清空照旧；临时模式（state.ephemeral）蕴含本语义且额外删除 runDir' },
+      { flag: '--no-archive', desc: '布尔旗标：跳过用户级 history 归档；index 移除与 currentStage 清空照旧' },
+      { flag: '--cleanup-worktree', desc: '布尔旗标：收口后安全清理对应的隔离 worktree（保留本地分支，拒绝删除脏工作区除非加 --force）' },
+      { flag: '--force', desc: '布尔旗标：配合 --cleanup-worktree 强制移除含未提交改动的 worktree' },
     ],
+    booleanFlags: ['no-archive', 'cleanup-worktree', 'force'],
     run: runFinish,
   },
 ];

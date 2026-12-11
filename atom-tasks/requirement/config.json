@@ -1,14 +1,22 @@
 {
   "name": "requirement",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "category": "core",
-  "desc": "验证用户需求已明确，将需求原文固化为 requirement 产物",
+  "desc": "多源原始需求纯归档，固化不可篡改的 requirement 基线文档",
+  "positioning": "负责将用户原始需求（对话原文、引用文件、Issue/外部链接等）忠实固化为基线文档；不做需求细节澄清、不做改写推演、不开正式确认门（所有歧义澄清归 spec）",
   "output": "requirement.md",
+  "configurable": [
+    {
+      "key": "addons",
+      "desc": "供 workflow when 裁剪消费的可选增强阶段列表",
+      "default": []
+    }
+  ],
   "defaults": {
     "extra_ctx": "",
     "rules": [
-      "不得改写或总结用户需求原文",
-      "需求不清晰时暂停询问，不要猜测或继续执行"
+      "严格原样归档用户原始需求，禁止改写、推演、拆解或追问需求细节",
+      "不得编造或臆测不存在的来源路径、Issue 编号或外部链接"
     ]
   }
 }

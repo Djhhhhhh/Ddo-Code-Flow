@@ -140,7 +140,7 @@ function validateArtifact(schema, content) {
 function loadTaskValidator(taskDir, cfg) {
   const declared = cfg && typeof cfg.validator === 'string' ? cfg.validator : null;
   const relFile = declared || 'validate.js';
-  if (path.isAbsolute(relFile) || path.win32.isAbsolute(relFile) || relFile.includes('..') || relFile.includes('/') || relFile.includes('\\')) {
+  if (!/^[A-Za-z0-9._-]+\.js$/.test(relFile) || relFile.includes('..')) {
     throw new Error(`任务 validator 声明非法: ${JSON.stringify(relFile)}（须为任务目录内单段 .js 文件名）`);
   }
   const hookPath = path.join(taskDir, relFile);

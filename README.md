@@ -108,15 +108,14 @@ agent   （启动 run，固化原始需求，生成 spec，在人工审核点展
 
 ## 工作流
 
-内置工作流：
+内置 4 条正交工作流（全量 14 个 GA 核心原子任务，详见 `list tasks`）：
 
-- **basic**：轻量开发链，requirement → spec → plan → coding → reporting。
-- **standard**：完整开发链，增加测试计划、任务拆分、验证、复审和复盘。
-- **test**：测试链路，test-scope → test-design → test-unit / test-api / test-e2e → test-reporting。
-- **pr-delivery**：PR 交付收尾链，deliver-pr → closeout-worktree。
-- **pr-delivery-issue**：交付链的 issue 关联变体，增加 link-issue。
+- **basic**：代码研发主链，`requirement → spec → [可选 research] → plan → coding → [可选 review] → reporting → [可选 git-delivery]`（默认 5 步轻量研发，启动时按需勾选增强阶段）。
+- **general**：非代码通用交付链，`requirement → [可选 research / plan] → working → reporting`（适用于文档、规范、调研、架构审计、数据与配置处理）。
+- **test**：独立分层测试链，`test-scope → test-design → [unit / api / e2e 按需裁剪] → reporting`（可单跑或在 `coding` 中通过 `subflow start --workflow test` 嵌套）。
+- **delivery**：独立 Git 交付快捷链，`git-delivery`（按仓库规范推送、创建 PR/MR 与确认后可选清理 worktree）。
 
-实际预设清单和任务链以 `list workflows` 为准。也可选择自定义流程：列出任务，与代理确定阶段及依赖，再通过临时预设启动。
+实际预设清单和任务链以 `list workflows` 为准。大型功能需要垂直能力切片任务拆解时，可按需挂载孵化包 `packs/tasking/`（`node tools/cli.js pack install packs/tasking`）。也可选择自定义流程：列出任务，与代理确定阶段及依赖，再通过临时预设启动。
 
 阶段链支持 DAG 依赖，状态推进有以下边界：
 
@@ -168,9 +167,9 @@ skill 运行在宿主代理中，不是独立的开发代理。核心概念：
 
 任务执行中发现需要补充调研等子目标时，可运行期创建子流程（`subflow start`）。子流程复用同一套执行循环；存在未收口的子流程时，父流程的 `next` 与 `run finish` 被拦截。多层下沉最多三层。
 
-### 交付链的特殊收尾
+### 原生 Worktree 与 Git 交付收尾
 
-`closeout-worktree` 是交付预设末段的专用收尾任务，进入时须为唯一当前位置，按 exec 指令自行完成产物入库、推进收口与 worktree 清理；外层不重复 validate、next、finish。
+worktree 生命周期由引擎原生承接：`run start --worktree <single|release-dev|multi>` 自动创建分支与隔离工作树，`run finish --cleanup-worktree` 安全移除工作树（拒绝删除脏工作区，永不自动删除本地/远程分支）。`git-delivery` 负责单仓/多仓推送、优先尊重目标仓库 PR/MR 模板并在人工确认后触发收尾，严禁 `.ddo/` 运行产物入库。
 
 ## 命令参考
 
@@ -179,14 +178,14 @@ skill 运行在宿主代理中，不是独立的开发代理。核心概念：
 | 命令 | 作用 |
 |---|---|
 | `guide` | 返回运行清单、完整启动问题、选项和参数映射 |
-| `run start` | 按预设创建 state 并注册运行；支持 `--ephemeral` 临时存储 |
+| `run start` | 按预设创建 state 并注册运行；支持 `--worktree` 原生隔离与 `--ephemeral` 临时存储 |
 | `exec` | 返回当前相位的组装指令 |
 | `validate` | 检查当前任务声明的产物、必填结构和输出 schema |
 | `next` | 推进全部当前位置、激活后继阶段 |
 | `subflow start` / `subflow close` | 创建 / 收口子流程 |
 | `gate present` / `gate interact` / `gate auto` | 呈现审核选项 / 记录相位内交互 / 策略驱动自动门决议 |
 | `rollback` | 重置指定阶段，旧产物移到 `_del/rollback-<n>/` |
-| `run finish` | 结束运行并移出运行索引 |
+| `run finish` | 结束运行、归档并移出索引；支持 `--cleanup-worktree` 安全清理工作树 |
 | `status` / `resume` | 查看当前位置与可用命令 / 恢复运行 |
 | `list tasks` / `list workflows` | 列出任务与相位 / 预设与阶段链 |
 | `deps check` | 枚举任务依赖并本机检查 |
@@ -231,8 +230,9 @@ docs/README.en.md                # 英文版说明
 docs/index.html                  # 项目介绍页（七屏交互导览）
 docs/header.svg                  # README 横幅
 docs/architecture.png            # 执行架构截图
-workflows/*.json                 # 内置通用工程工作流预设
-atom-tasks/<name>/               # 任务指令、配置、上下文钩子与输出契约
+workflows/*.json                 # 4 条内置正交工作流预设（basic / general / test / delivery）
+atom-tasks/<name>/               # 14 个 GA 核心原子任务（指令、配置、上下文钩子、Profile 与输出契约）
+packs/                           # 实验孵化 Workflow Pack（如 packs/tasking/）
 tools/cli.js                     # Node CLI 入口（参数解析、注册表与 help）
 tools/commands/                  # 分域命令实现（run / flow / gate / subflow / inspect）
 tools/lib/                       # state、索引、归档、组装和 schema 校验

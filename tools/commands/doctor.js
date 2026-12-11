@@ -68,20 +68,32 @@ function checkGit() {
 function checkIndex() {
   const idxPath = path.join(registry.ddoHome(), 'index.json');
   if (!fs.existsSync(idxPath)) {
-    return { path: idxPath, exists: false, totalEntries: 0, activeRuns: 0, staleRuns: 0, staleRunIds: [] };
+    return {
+      path: idxPath, exists: false, totalEntries: 0, activeRuns: 0,
+      staleRuns: 0, staleRunIds: [], corruptedRuns: 0, corruptedRunIds: [],
+    };
   }
   let parsed;
   try {
     parsed = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
   } catch (e) {
-    return { path: idxPath, exists: true, totalEntries: 0, activeRuns: 0, staleRuns: 0, staleRunIds: [], parseError: e.message };
+    return {
+      path: idxPath, exists: true, totalEntries: 0, activeRuns: 0,
+      staleRuns: 0, staleRunIds: [], corruptedRuns: 0, corruptedRunIds: [], parseError: e.message,
+    };
   }
   const entries = Object.entries(parsed && typeof parsed === 'object' ? parsed : {});
   const staleRunIds = [];
+  const corruptedRunIds = [];
   let activeRuns = 0;
   for (const [runId, entry] of entries) {
-    const st = entry && entry.statePath ? tryLoadState(entry.statePath) : null;
-    if (!st) staleRunIds.push(runId);
+    const sp = entry && entry.statePath;
+    if (!sp || !fs.existsSync(sp)) {
+      staleRunIds.push(runId);
+      continue;
+    }
+    const st = tryLoadState(sp);
+    if (!st) corruptedRunIds.push(runId);
     else activeRuns++;
   }
   return {
@@ -91,6 +103,8 @@ function checkIndex() {
     activeRuns,
     staleRuns: staleRunIds.length,
     staleRunIds,
+    corruptedRuns: corruptedRunIds.length,
+    corruptedRunIds,
   };
 }
 
@@ -122,13 +136,11 @@ function checkSourceConflicts() {
     let dirs = [];
     try {
       dirs = fs.readdirSync(src.dir, { withFileTypes: true })
-        .filter((d) => d.isDirectory() && !d.name.startsWith('_'))
+        .filter((d) => !d.name.startsWith('_') && sources.hasTask(src.dir, d.name))
         .map((d) => d.name)
         .sort();
     } catch { continue; }
     for (const name of dirs) {
-      const cfg = path.join(src.dir, name, 'config.json');
-      if (!fs.existsSync(cfg)) continue;
       const full = path.join(src.dir, name);
       if (taskSeen.has(name)) {
         const prev = taskSeen.get(name);
@@ -194,6 +206,10 @@ function runDoctor(f) {
   };
   const indexCheck = checkIndex();
   const sourceCheck = checkSourceConflicts();
+  const discoveredPacks = sources.discoverPacks({ includeDisabled: true, tolerant: true });
+  const invalidPacks = discoveredPacks
+    .filter((p) => !p.valid)
+    .map((p) => ({ dirName: p.dirName, dir: p.dir, disabled: p.disabled, error: p.error }));
   const workspaceDdoDir = path.join(projectRoot, '.ddo');
   const wsStats = dirStats(workspaceDdoDir);
   const workspaceDdo = {
@@ -212,6 +228,8 @@ function runDoctor(f) {
   if (indexCheck.parseError) issues.push(`index.json 解析失败: ${indexCheck.parseError}`);
   if (!sourceCheck.ok) issues.push(`检测到 ${sourceCheck.conflicts.length} 处本地源同名冲突`);
   if (indexCheck.staleRuns > 0) warnings.push(`index.json 存在 ${indexCheck.staleRuns} 条失效/僵尸指针，可运行 gc --apply 清理`);
+  if (indexCheck.corruptedRuns > 0) warnings.push(`index.json 存在 ${indexCheck.corruptedRuns} 条损坏状态文件（${indexCheck.corruptedRunIds.join(', ')}），请人工核查后决定修复或清理`);
+  if (invalidPacks.length > 0) warnings.push(`~/.ddo/packs/ 存在 ${invalidPacks.length} 个异常 Pack（${invalidPacks.map((p) => p.dirName).join(', ')}），已跳过加载，运行 pack list 查看详情`);
   if (workspaceDdo.bytes > 100 * 1024 * 1024) warnings.push(`工作区 .ddo/ 占用 ${workspaceDdo.humanSize}，可运行 gc --dry-run 评估回收空间`);
 
   const ok = issues.length === 0;
@@ -222,6 +240,7 @@ function runDoctor(f) {
     ddoHome: ddoHomeCheck,
     index: indexCheck,
     sources: sourceCheck,
+    ...(invalidPacks.length ? { invalidPacks } : {}),
     workspaceDdo,
     hosts,
     issues,

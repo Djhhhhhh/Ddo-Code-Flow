@@ -1,70 +1,46 @@
 {
   "name": "plan",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "category": "core",
   "validator": "validate.js",
-  "desc": "基于已确认 spec 生成技术 Plan（候选评估 + revision 送审）",
+  "desc": "结合仓库真实代码输出高密度工程技术方案（支持 feature / bugfix / refactor Profile），经确认门定稿",
+  "positioning": "负责在方向明确后，结合本地仓库真实代码输出可直接指导开发与 Tech Review 的高密度工程技术方案并经人类确认门定稿；不承担探索性调研（归 research），不写具体业务代码，不编造未做过的方案对比",
   "phases": [
     {
       "id": "01",
-      "summary": "基于已确认 spec 生成技术 Plan",
+      "summary": "结合仓库现实与 Scenario Profile 生成 plan.md",
       "type": "action",
-      "output": {
-        "files": [
-          "plan.md"
-        ],
-        "dirs": [
-          "plans"
-        ]
-      }
+      "output": "plan.md"
     },
     {
       "id": "02",
-      "summary": "用户确认门（同意/修改/提问/归档）",
+      "summary": "技术方案人工确认门（同意 / 修改 / 提问 / 驳回）",
       "type": "human",
-      "output": {
-        "updates": [
-          "plan.md"
-        ]
-      },
+      "output": { "updates": ["plan.md"] },
       "gate": {
         "options": [
-          {
-            "name": "同意",
-            "desc": "批准当前 revision，本相位完成",
-            "action": "next --decision 同意"
-          },
-          {
-            "name": "驳回",
-            "desc": "回滚 plan 阶段，按意见回到相位 01 重新生成",
-            "action": "rollback --stage plan"
-          },
-          {
-            "name": "修改",
-            "desc": "反馈应用到新 revision 并重评估，展示变化摘要后重新送审",
-            "action": "in-phase"
-          },
-          {
-            "name": "提问",
-            "desc": "只答疑，不改文档、revision 与确认状态",
-            "action": "in-phase"
-          },
-          {
-            "name": "归档",
-            "desc": "按相位 01 §5 归档当前 plan；不代表批准",
-            "action": "in-phase"
-          }
+          { "name": "同意", "desc": "认可技术方案定稿，放行下一阶段", "action": "next --decision 同意" },
+          { "name": "修改", "desc": "按用户反馈修订 plan.md（及自愿拆分的分册）后重审", "action": "in-phase" },
+          { "name": "提问", "desc": "只读答疑，不修改方案与确认状态", "action": "in-phase" },
+          { "name": "驳回", "desc": "回滚 plan 阶段重新设计技术方案", "action": "rollback --stage plan" }
         ]
       }
+    }
+  ],
+  "configurable": [
+    {
+      "key": "profile",
+      "desc": "工程场景模板：auto | feature | bugfix | refactor（或自定义模板名）",
+      "default": "auto"
     }
   ],
   "defaults": {
     "extra_ctx": "",
     "rules": [
-      "spec 中每个开放问题必须有唯一确定答案或明确阻塞，不得伪造仓库事实",
-      "Plan 不生成测试用例、不写普通业务代码",
-      "所有正式图使用 Mermaid，禁止 PlantUML 与 ASCII 架构图",
-      "人类可读信息在前，FR/AC/DEC/Q 等 AI 索引仅放表格末列"
+      "严格以本地仓库真实源码、表结构与契约为依据，不得伪造文件路径、符号名或未做过的方案对比",
+      "仅产出工程设计方案与接口/数据/验证契约，不编写具体业务实现代码",
+      "所有正式架构图与时序图统一使用 Mermaid，禁止用 ASCII 框图替代",
+      "默认单文件 plan.md，仅在超长影响阅读时自愿拆分子文档至 plans/NN-<语义名>.md 并显式链接；不写 revision、修订摘要或确认菜单模板"
     ]
   }
 }

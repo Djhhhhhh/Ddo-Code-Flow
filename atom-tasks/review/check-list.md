@@ -1,21 +1,28 @@
-# Review check-list (placeholder)
+# DDO 代码审阅核心清单（6 大维度）
 
-> This is a starter set. Users are expected to replace these items with
-> project-specific review concerns by editing this file directly.
+> 审阅纪律：只报告**真实、可复现、有具体代码位置与影响路径**的问题；不写空泛赞美，不凑条数；无问题就直说「无 P1/P2 问题」。
 
-## Code quality
-- [ ] All new functions and classes have at least one usage in the codebase or tests.
-- [ ] No commented-out blocks of dead code.
-- [ ] No `TODO` markers left without an owner or follow-up task reference.
+## 1. 范围一致性（Scope）
+- 改动是否完整覆盖目标需求/方案，有无漏项或半成品？
+- 是否存在未经说明的**范围外顺手改动**（无关重构、格式大改、偷偷修改公共契约或默认配置）？
 
-## Tests
-- [ ] Every test-plan checklist item has at least one corresponding code path covered.
-- [ ] Tests do not depend on machine-local state (e.g., absolute paths, network).
+## 2. 设计合理性与真实缺陷（Correctness & Design）
+- 边界条件、空值、并发/竞态、异常回滚、跨平台路径（Windows/macOS 分隔符与权限）是否处理正确？
+- 状态流转、幂等性、资源释放（文件句柄/子进程/临时目录）是否存在泄漏或破坏数据风险？
+- 依赖方向是否合理，是否引入新的循环依赖或破坏既有模块分层？
 
-## Documentation
-- [ ] Public API additions are reflected in README.md or the relevant docs file.
-- [ ] The spec / plan / test-plan trio in the run directory is consistent with shipped code.
+## 3. 克制、反过度设计与反逻辑特化（Restraint & Anti-Specialization）
+- **反过度设计**：是否为了当前并不存在的假设场景提前造了多层抽象、工厂、配置项或插件点？
+- **反逻辑特化（重点审查）**：当仓库已存在同类问题的统一设计范式/公共抽象/声明式机制时，改动是否**偏离原有范式另起炉灶**，用硬编码特判（如 `if (name === 'xxx')`、专属分支、旁路补丁）打补丁，导致系统出现两套不一致的逻辑？
 
-## Safety
-- [ ] No secrets, tokens, or credentials introduced in source.
-- [ ] No destructive shell commands (`rm -rf`, `sudo`, etc.) added to scripts.
+## 4. 反过度校验（Anti-Over-Validation）
+- 是否把本应靠 Prompt 引导的语义/风格/字数/格式细节写成了刚性代码校验或硬拦截，从而损伤扩展性或导致高误报？
+- 校验是否严格区分「机器解析必需的硬错误（error）」与「可疑项提醒（warning）」？
+
+## 5. 代码质量与复用（Quality & Reuse）
+- 是否优先复用了仓库现有工具函数、类型、错误码与常量，而非复制粘贴一份近似实现？
+- 函数职责是否清晰、命名准确、无静默吞错（空 `catch`）或残留调试代码/过时注释？
+
+## 6. 安全与测试底线（Security & Test Floor）
+- 是否存在命令注入、路径穿越、越权访问、敏感凭证（Token/密钥/Cookie）硬编码或写入日志？
+- 核心改动与关键边界是否有对应测试覆盖；测试是否真实断言行为而非放宽断言/Mock 掉待测核心逻辑？

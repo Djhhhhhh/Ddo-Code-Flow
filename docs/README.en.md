@@ -108,15 +108,14 @@ Once invoked explicitly, the process is entered no matter how small the task —
 
 ## Workflows
 
-Built-in workflows:
+Built-in orthogonal workflows (backed by 14 core GA atom tasks; run `list tasks` for the full registry):
 
-- **basic**: lightweight dev chain — requirement → spec → plan → coding → reporting.
-- **standard**: full dev chain — adds test planning, task breakdown, verification, review, and retrospective.
-- **test**: testing chain — test-scope → test-design → test-unit / test-api / test-e2e → test-reporting.
-- **pr-delivery**: PR delivery closing chain — deliver-pr → closeout-worktree.
-- **pr-delivery-issue**: the issue-linked variant of the delivery chain, adding link-issue.
+- **basic**: software dev chain — `requirement → spec → [optional research] → plan → coding → [optional review] → reporting → [optional git-delivery]` (5-step lightweight default; enable add-on stages at startup).
+- **general**: non-code delivery chain — `requirement → [optional research / plan] → working → reporting` (docs, specs, audits, data, and configs).
+- **test**: layered testing chain — `test-scope → test-design → [unit / api / e2e] → reporting` (standalone or nested inside `coding` via `subflow start --workflow test`).
+- **delivery**: standalone Git delivery shortcut — `git-delivery` (push, PR/MR honoring repo templates, and optional worktree cleanup).
 
-The authoritative list of presets and stage chains is `list workflows`. Custom flows are also supported: list the tasks, agree on stages and dependencies with the agent, then start via a temporary preset.
+The authoritative list of presets and stage chains is `list workflows`. For large multi-module features that need vertical-slice task decomposition, mount the incubating pack `packs/tasking/` (`node tools/cli.js pack install packs/tasking`). Custom flows are also supported via temporary presets.
 
 Stage chains support DAG dependencies. Boundaries of state advancement:
 
@@ -168,9 +167,9 @@ Revisions, questions, or answers inside a phase are not approvals; interactions 
 
 When a task discovers a sub-goal (say, supplementary research), a subflow can be created at runtime (`subflow start`). Subflows reuse the same execution loop; while any subflow is unclosed, the parent's `next` and `run finish` are intercepted. Nesting goes at most three levels deep.
 
-### Special closeout of the delivery chain
+### Native worktree lifecycle and Git delivery
 
-`closeout-worktree` is the dedicated closing task at the end of delivery presets. It must be the sole current position when entered, and per its exec instruction it commits artifacts, advances to closeout, and cleans up the worktree itself; the outer loop does not repeat validate, next, or finish.
+Worktree isolation is built into the engine (`tools/lib/worktree.js`): `run start --worktree <single|release-dev|multi>` creates branches and isolated worktrees deterministically, and `run finish --cleanup-worktree` safely removes clean worktrees while preserving all local and remote branches. `git-delivery` handles single- and multi-repo push/PR flows honoring existing repo PR/MR templates and blocking `.ddo/` artifacts from being committed.
 
 ## Command reference
 
@@ -179,14 +178,14 @@ Agents always call `node "<skillRoot>/tools/cli.js" <command>` with an absolute 
 | Command | Purpose |
 |---|---|
 | `guide` | Running-run list, full startup questions, options, and parameter mapping |
-| `run start` | Creates state from a preset and registers the run; supports `--ephemeral` temp storage |
+| `run start` | Creates state from a preset and registers the run; supports native `--worktree` and `--ephemeral` temp storage |
 | `exec` | Returns the assembled instruction for the current phase |
 | `validate` | Checks declared artifacts: presence, required sections, output schema |
 | `next` | Advances all current positions and activates successors |
 | `subflow start` / `subflow close` | Creates / closes a subflow |
 | `gate present` / `gate interact` / `gate auto` | Presents review options / records in-phase interactions / policy-driven automatic gate resolution |
 | `rollback` | Resets a stage; old artifacts move to `_del/rollback-<n>/` |
-| `run finish` | Ends the run and removes it from the run index |
+| `run finish` | Ends the run, archives, and removes it from the index; supports `--cleanup-worktree` |
 | `status` / `resume` | Shows current position and available commands / resumes a run |
 | `list tasks` / `list workflows` | Lists tasks with phases / presets with stage chains |
 | `deps check` | Enumerates task dependencies and checks them locally |
@@ -231,8 +230,9 @@ docs/README.en.md                # English edition
 docs/index.html                  # interactive project intro page (Chinese)
 docs/header.svg                  # README banner
 docs/architecture.png            # execution architecture snapshot
-workflows/*.json                 # built-in general engineering workflow presets
-atom-tasks/<name>/               # task instructions, config, hooks, output contracts
+workflows/*.json                 # 4 built-in orthogonal workflow presets (basic / general / test / delivery)
+atom-tasks/<name>/               # 14 core GA atom tasks (instructions, config, hooks, profiles, output contracts)
+packs/                           # incubating Workflow Packs (e.g. packs/tasking/)
 tools/cli.js                     # the Node CLI entry (argv, registry, help)
 tools/commands/                  # modular command handlers (run / flow / gate / subflow / inspect)
 tools/lib/                       # state, index, archive, assembly, schema validation

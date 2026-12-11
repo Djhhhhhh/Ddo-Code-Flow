@@ -37,6 +37,7 @@ test('Skill 发行包白名单：build-skill-bundle.js --dry-run 排除 eval/、
   const out = JSON.parse(r.stdout);
   assert.equal(out.ok, true);
   assert.equal(out.dryRun, true);
+  assert.ok(out.files.includes('package.json'), '应包含根 package.json 供 engineVersion 读取');
   assert.ok(out.files.includes('SKILL.md'), '应包含 SKILL.md');
   assert.ok(out.files.includes('tools/cli.js'), '应包含 tools/cli.js');
   assert.ok(out.files.some((f) => f.startsWith('tools/commands/')), '应包含 tools/commands/');
@@ -44,7 +45,7 @@ test('Skill 发行包白名单：build-skill-bundle.js --dry-run 排除 eval/、
   assert.ok(out.files.some((f) => f.startsWith('workflows/')), '应包含 workflows/');
   assert.ok(out.files.some((f) => f.startsWith('atom-tasks/')), '应包含 atom-tasks/');
 
-  for (const forbidden of ['eval/', 'plugins/', 'docs/index.html', 'tools/tests/']) {
+  for (const forbidden of ['eval/', 'plugins/', 'docs/index.html', 'tools/tests/', 'packs/']) {
     assert.ok(
       !out.files.some((f) => f === forbidden || f.startsWith(forbidden)),
       `发行清单不应包含 ${forbidden}`,
@@ -52,16 +53,21 @@ test('Skill 发行包白名单：build-skill-bundle.js --dry-run 排除 eval/、
   }
   assert.ok(out.totalBytes < 600 * 1024, `未压缩发行体积应保持轻量（当前 ${out.totalKB} KB）`);
 
-  // 验证实际输出目录模式
+  // 验证实际输出目录模式与 P2-3：bundle 内 sources.engineVersion() === 根 package.json version
+  const rootVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'ddo-bundle-out-'));
   try {
     const b = spawnSync(process.execPath, [BUNDLE_SCRIPT, '--out', tmpOut], { encoding: 'utf8' });
     assert.equal(b.status, 0, b.stderr);
+    assert.ok(fs.existsSync(path.join(tmpOut, 'package.json')));
     assert.ok(fs.existsSync(path.join(tmpOut, 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(tmpOut, 'tools', 'cli.js')));
     assert.equal(fs.existsSync(path.join(tmpOut, 'eval')), false);
     assert.equal(fs.existsSync(path.join(tmpOut, 'plugins')), false);
     assert.equal(fs.existsSync(path.join(tmpOut, 'tools', 'tests')), false);
+    assert.equal(fs.existsSync(path.join(tmpOut, 'packs')), false);
+    const bundledSources = require(path.join(tmpOut, 'tools', 'lib', 'sources.js'));
+    assert.equal(bundledSources.engineVersion(), rootVersion, 'bundle 内 engineVersion 必须等于根 package.json 版本');
   } finally {
     fs.rmSync(tmpOut, { recursive: true, force: true });
   }
@@ -188,6 +194,50 @@ test('gc：默认 --dry-run 零写入，--apply 精准清理僵尸索引与过�
     // 7. --dry-run 与 --apply 互斥 → exit 2
     const bad = cli(['gc', '--dry-run', '--apply'], sb);
     assert.equal(bad.status, 2);
+  } finally {
+    fs.rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test('P2-4 回归：symlink 任务冲突检出 + 损坏 state 与僵尸指针口径拆分 + gc.scanTmpRuns 保护 activeIndexDirs', () => {
+  const sb = sandbox();
+  try {
+    // 1. symlink 任务目录同名冲突（链接一个真实内置同名任务 spec 到 ~/.ddo/atom-tasks/spec）
+    const extTask = path.join(sb.dir, 'external-spec');
+    fs.mkdirSync(extTask, { recursive: true });
+    fs.writeFileSync(path.join(extTask, 'config.json'), JSON.stringify({ name: 'spec', version: '1.0.0' }));
+    fs.writeFileSync(path.join(extTask, 'prompt.md'), '# ext\n');
+    fs.mkdirSync(path.join(sb.ddoHome, 'atom-tasks'), { recursive: true });
+    fs.symlinkSync(extTask, path.join(sb.ddoHome, 'atom-tasks', 'spec'), process.platform === 'win32' ? 'junction' : 'dir');
+
+    // 2. index.json 同时包含 1 条物理缺失（staleRuns）与 1 条文件存在但损坏（corruptedRuns）
+    const corruptDir = path.join(sb.ddoHome, 'tmp', 'feat', 'dir-corrupt-active');
+    fs.mkdirSync(corruptDir, { recursive: true });
+    const corruptStatePath = path.join(corruptDir, '.state.json');
+    fs.writeFileSync(corruptStatePath, '{corrupted-json');
+    fs.writeFileSync(path.join(sb.ddoHome, 'index.json'), JSON.stringify({
+      'missing-ptr': { statePath: path.join(sb.dir, 'gone', '.state.json'), startedAt: '2026-01-01T00:00:00+08:00' },
+      'corrupt-ptr': { statePath: corruptStatePath, startedAt: '2026-01-01T00:00:00+08:00' },
+    }, null, 2));
+
+    const doc = cli(['doctor', '--project', sb.project], sb);
+    assert.equal(doc.status, 0, doc.stderr);
+    const d = JSON.parse(doc.stdout);
+    // symlink 任务冲突必须被检出
+    assert.equal(d.sources.ok, false);
+    assert.ok(d.sources.conflicts.some((c) => c.type === 'atom-task' && c.name === 'spec'));
+    // staleRuns 与 corruptedRuns 严格拆分
+    assert.deepEqual(d.index.staleRunIds, ['missing-ptr']);
+    assert.deepEqual(d.index.corruptedRunIds, ['corrupt-ptr']);
+    assert.ok(d.warnings.some((w) => w.includes('损坏状态文件') && w.includes('corrupt-ptr')));
+
+    // 3. gc --apply：只清理 missing-ptr，而 corruptDir 因处于 activeIndexDirs（即使目录名 != runId 且 state 不可解析）绝不被误删
+    const g = cli(['gc', '--apply', '--project', sb.project, '--older-than-days', '0'], sb);
+    assert.equal(g.status, 0, g.stderr);
+    const gOut = JSON.parse(g.stdout);
+    assert.deepEqual(gOut.staleIndex.runIds, ['missing-ptr']);
+    assert.equal(fs.existsSync(corruptDir), true, 'activeIndexDirs 指向的目录绝不可被 scanTmpRuns 误删');
+    assert.ok(gOut.skipped.some((s) => s.path === corruptDir && s.reason === 'active-run'));
   } finally {
     fs.rmSync(sb.dir, { recursive: true, force: true });
   }

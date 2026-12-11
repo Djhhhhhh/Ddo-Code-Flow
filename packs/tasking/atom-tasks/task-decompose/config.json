@@ -1,0 +1,36 @@
+{
+  "name": "task-decompose",
+  "version": "0.1.0",
+  "category": "optional",
+  "desc": "将大型技术方案按垂直能力切片与全局共享契约拆解为单文件 tasks.md",
+  "positioning": "负责针对大型多模块功能将 plan.md 拆解为锁定全局共享契约的垂直能力切片清单 tasks.md；不按文件个数机械切碎，不写业务源码，不拆多文件碎片",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "基于 plan.md 产出垂直能力切片单文件 tasks.md",
+      "type": "action",
+      "output": "tasks.md"
+    },
+    {
+      "id": "02",
+      "summary": "切片清单确认门（同意 / 修改 / 提问）",
+      "type": "human",
+      "output": { "updates": ["tasks.md"] },
+      "gate": {
+        "options": [
+          { "name": "同意", "desc": "确认全局契约与垂直切片划分合理，放行 coding", "action": "next --decision 同意" },
+          { "name": "修改", "desc": "按用户反馈调整切片粒度或契约并更新 tasks.md 后重审", "action": "in-phase" },
+          { "name": "提问", "desc": "只读答疑，不修改切片清单与确认状态", "action": "in-phase" }
+        ]
+      }
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "彻底禁止按固定文件数量（如每任务 ≤5 文件）或按纯技术层（Controller/Service/DAO）机械切碎",
+      "每个 Slice 必须是可独立编译、可独立运行验证的端到端垂直能力闭环",
+      "统一输出单文件 <runDir>/tasks.md，顶部必须先锚定跨切片不可破坏的全局共享契约"
+    ]
+  }
+}

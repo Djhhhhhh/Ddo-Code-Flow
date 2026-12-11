@@ -396,8 +396,8 @@ test('真实任务声明注册：spec:01 → next 开门，用户词汇选项来
     assert.equal(r.status, 0, r.stderr);
     const out = JSON.parse(r.stdout);
     assert.equal(out.openedGates[0].stage, 'spec');
-    assert.deepEqual(out.openedGates[0].options.map((o) => o.name), ['同意', '驳回', '修改', '提问']);
-    assert.match(out.openedGates[0].options[0].desc, /仅当不存在未解决 BQ/);
+    assert.deepEqual(out.openedGates[0].options.map((o) => o.name), ['同意', '修改', '提问', '驳回']);
+    assert.match(out.openedGates[0].options[0].desc, /无未解 BQ/);
     assert.equal(out.openedGates[0].options.find((o) => o.name === '修改').action, 'in-phase');
   } finally {
     cleanup(sb);
@@ -453,7 +453,7 @@ test('config 标准格式：仓库全部任务 config 均符合 _schema/task-con
   const { validateTaskConfig } = require(path.join(__dirname, '..', 'lib', 'workflow'));
   const tasksRoot = path.join(__dirname, '..', '..', 'atom-tasks');
   const names = fs.readdirSync(tasksRoot).filter((n) => fs.existsSync(path.join(tasksRoot, n, 'config.json')));
-  assert.ok(names.length >= 17, `任务数异常: ${names.length}`);
+  assert.equal(names.length, 14, `任务数异常: ${names.length}`);
   for (const n of names) {
     const cfg = JSON.parse(fs.readFileSync(path.join(tasksRoot, n, 'config.json'), 'utf8'));
     assert.doesNotThrow(() => validateTaskConfig(cfg, n), `${n} config 应合法`);
@@ -522,7 +522,7 @@ const codingStages = (codingOverride) => ({
   reporting: { status: 'pending', dependOn: ['coding'], at: 't' },
 });
 
-test('coding 门：:01 完成后 next 开 :02 门，选项且仅为 同意/提问/修改（按序，真实任务 config）', () => {
+test('coding 门：:01 完成后 next 开 :02 门，选项且仅为 同意/修改/提问（按序，真实任务 config）', () => {
   const sb = sandbox();
   try {
     writeState(sb, ['coding:01'], codingStages());
@@ -532,7 +532,7 @@ test('coding 门：:01 完成后 next 开 :02 门，选项且仅为 同意/提�
     assert.equal(out.openedGates.length, 1);
     assert.equal(out.openedGates[0].stage, 'coding');
     assert.equal(out.openedGates[0].phase, '02');
-    assert.deepStrictEqual(out.openedGates[0].options.map((o) => o.name), ['同意', '提问', '修改']);
+    assert.deepStrictEqual(out.openedGates[0].options.map((o) => o.name), ['同意', '修改', '提问']);
     assert.deepStrictEqual(out.currentStage, ['coding:02']);
     assert.equal(readBack(sb).stages.coding.status, 'waiting-human');
   } finally {

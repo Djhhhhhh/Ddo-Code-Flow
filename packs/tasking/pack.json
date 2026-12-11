@@ -1,0 +1,10 @@
+{
+  "name": "tasking",
+  "version": "0.1.0",
+  "description": "实验孵化包：面向大型功能的垂直能力切片任务拆解（task-decompose）",
+  "minEngineVersion": "2.2.1",
+  "workflowsDir": "workflows",
+  "tasksDir": "atom-tasks",
+  "atomTasks": ["task-decompose"],
+  "workflows": ["basic-tasked"]
+}

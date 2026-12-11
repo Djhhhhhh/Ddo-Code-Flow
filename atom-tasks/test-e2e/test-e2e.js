@@ -1,22 +1,24 @@
 'use strict';
-// test-e2e 的 ctx 引擎：注入 test-design.md（必需）与 test-scope.md（必需）。同 test-unit 模式。
+// test-e2e 的 ctx 引擎（松耦合回退）：
+// 补注 resolveWorkdir(state, statePath)；回退链：test-design.md → test-scope.md → plan.md。
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+const { resolveWorkdir } = require('../../tools/lib/workdir');
 
 module.exports = {
-  assemble({ statePath, sections }) {
-    const runDir = path.dirname(statePath);
-    const wanted = [
-      ['测试计划', 'test-design.md', true],
-      ['测试范围确认文档', 'test-scope.md', true],
-    ];
-    const ctxParts = [];
-    for (const [title, file, required] of wanted) {
+  assemble({ state, statePath, sections }) {
+    const runDir = (state && state.dirs && state.dirs.runDir) || path.dirname(statePath);
+    const wd = resolveWorkdir(state, statePath);
+    const ctxParts = [wd.ctx];
+
+    for (const [title, file] of [['Test Design', 'test-design.md'], ['Test Scope', 'test-scope.md'], ['Plan', 'plan.md']]) {
       const p = path.join(runDir, file);
-      if (fs.existsSync(p)) ctxParts.push(`## Context: ${title}\n\n${fs.readFileSync(p, 'utf8').trim()}`);
-      else if (required) throw new Error(`必需上下文缺失: ${p}`);
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) {
+        ctxParts.push(`## Context: ${title}\n\n${fs.readFileSync(p, 'utf8').trim()}`);
+      }
     }
+
     const parts = [];
     if (sections.preamble) parts.push(sections.preamble);
     if (sections.instruction) parts.push(sections.instruction);

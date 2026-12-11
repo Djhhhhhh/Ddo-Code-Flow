@@ -1,31 +1,33 @@
 'use strict';
-// spec 的 ctx 引擎（D12：执行时基于唯一事实源动态计算）。
-// :01 需要 Requirement（必需）+ Context Summary（可选）；
-// :02 需要 Requirement + 刚生成的 spec.md（均必需——确认门要审的就是它）。
+// spec 的 ctx 引擎（松耦合回退）：
+// 注入 workdir；01 优先读 requirement.md，缺失则回退 state.title + 会话需求原文；
+// 02 要求 spec.md 存在，可选注入 requirement.md。
+// present 钩子扫描 ## 需要用户确认 中 `- **BQ-N**` 生成动态 `回答BQ-N` 门选项。
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+const { resolveWorkdir } = require('../../tools/lib/workdir');
 
 module.exports = {
-  assemble({ phase, statePath, sections }) {
+  assemble({ phase, state, statePath, sections }) {
     const runDir = path.dirname(statePath);
-    const wanted = phase === '02'
-      ? [
-        ['Requirement', 'requirement.md', true],
-        ['Alignment Spec（待确认）', 'spec.md', true],
-      ]
-      : [
-        ['Requirement', 'requirement.md', true],
-        ['Context Summary', 'context-summary.md', false],
-      ];
+    const ctxParts = [resolveWorkdir(state, statePath).ctx];
+    const reqPath = path.join(runDir, 'requirement.md');
 
-    const ctxParts = [];
-    for (const [title, file, required] of wanted) {
-      const p = path.join(runDir, file);
-      if (fs.existsSync(p)) {
-        ctxParts.push(`## Context: ${title}\n\n${fs.readFileSync(p, 'utf8').trim()}`);
-      } else if (required) {
-        throw new Error(`必需上下文缺失: ${p}`);
+    if (phase === '02') {
+      if (fs.existsSync(reqPath)) {
+        ctxParts.push(`## Context: Requirement\n\n${fs.readFileSync(reqPath, 'utf8').trim()}`);
+      }
+      const specPath = path.join(runDir, 'spec.md');
+      if (!fs.existsSync(specPath)) {
+        throw new Error(`必需上下文缺失: ${specPath}`);
+      }
+      ctxParts.push(`## Context: Alignment Spec（待确认）\n\n${fs.readFileSync(specPath, 'utf8').trim()}`);
+    } else {
+      if (fs.existsSync(reqPath)) {
+        ctxParts.push(`## Context: Requirement\n\n${fs.readFileSync(reqPath, 'utf8').trim()}`);
+      } else if (state && state.title) {
+        ctxParts.push(`## Context: 启动目标线索（未配置 requirement 阶段，自动回退）\n\n- Run Title：${state.title}\n- 请结合当前会话用户原始需求文本开展对齐。`);
       }
     }
 
@@ -38,9 +40,6 @@ module.exports = {
     return parts.join('\n\n---\n\n');
   },
 
-  // present 钩子（交互协议结构闭环）：确认门（相位 02）动态选项现算——
-  // 解析 runDir/spec.md「## 需要用户确认」的未解决 BQ，产出 回答BQ-N 选项进 gate present payload。
-  // 降级语义：spec.md 缺失 / 无该 section / 无 BQ 条目 → 无动态选项（呈现不阻塞）。
   present({ phase, statePath }) {
     if (phase !== '02') return { options: [] };
     const specFile = path.join(path.dirname(statePath), 'spec.md');
@@ -59,7 +58,7 @@ module.exports = {
     }
     return {
       options: bqs.map((b) => ({
-        name: `回答${b.id}`, // 决议名词汇无空格（DECISION_RE），desc 承载原文
+        name: `回答${b.id}`,
         desc: b.text ? `${b.id}：${b.text}` : `${b.id}（见 spec.md 需要用户确认）`,
         action: 'in-phase',
       })),

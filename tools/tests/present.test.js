@@ -429,7 +429,7 @@ test('guide：启动检查五问 payload（问目标 freeText / 问 worktree 场
     const wtNames = out.questions[1].options.map((o) => o.name);
     assert.ok(wtNames.includes('none') && wtNames.includes('single') && wtNames.includes('release-dev'), `worktree 场景缺失: ${wtNames}`);
     const modeNames = out.questions[2].options.map((o) => o.name);
-    assert.ok(modeNames.includes('basic') && modeNames.includes('standard'), `预设缺失: ${modeNames}`);
+    assert.ok(modeNames.includes('basic') && modeNames.includes('general') && modeNames.includes('test') && modeNames.includes('delivery'), `预设缺失: ${modeNames}`);
     assert.ok(modeNames.includes('自定义'));
     const basic = out.questions[2].options.find((o) => o.name === 'basic');
     assert.match(basic.desc, /requirement/); // desc 含阶段链

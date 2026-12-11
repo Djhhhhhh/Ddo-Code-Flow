@@ -90,7 +90,7 @@ node eval/bench/cli.js clean --run <轮次Id>
 ```bash
 # 1. 一键安装为 Workflow Pack（推荐，天然复用内置 reporting 任务，详见 docs/WORKFLOW-PACK-SPEC.md）：
 node tools/cli.js pack install eval/bench/ddo-pack
-# （或使用轻量软链脚本：node eval/bench/scripts/link-ddo-pack.js install）
+# （或使用轻量软链脚本：node eval/bench/scripts/link-ddo-pack.js install；注意：请勿对同一个 Pack 混用 link-ddo-pack.js 与 pack install，否则会在 ~/.ddo/ 触发同名冲突拦截）
 
 # 2. 启动评测工作流（注册后 guide / list workflows 自动可见）：
 node tools/cli.js run start \

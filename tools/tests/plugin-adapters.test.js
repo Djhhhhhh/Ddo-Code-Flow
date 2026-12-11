@@ -56,7 +56,8 @@ test('插件层运行时零第三方依赖与严格只读边界', () => {
     assert.equal(Object.keys(pkg.dependencies || {}).length, 0, `${pkgPath} 不得声明第三方 dependencies`);
   }
 
-  const writeCallRe = /\bfs\.(writeFileSync|writeFile|appendFileSync|appendFile|unlinkSync|unlink|rmSync|rm|renameSync|rename|mkdirSync|mkdir|createWriteStream)\b/;
+  const writeCallRe = /\bfs\.(promises\.)?(writeFileSync|writeFile|appendFileSync|appendFile|unlinkSync|unlink|rmSync|rm|renameSync|rename|mkdirSync|mkdir|createWriteStream)\b/;
+  const destructuredWriteRe = /\{[^}]*\b(writeFileSync|writeFile|appendFileSync|appendFile|unlinkSync|unlink|rmSync|rm|renameSync|rename|mkdirSync|mkdir|createWriteStream)\b[^}]*\}\s*=\s*require\(\s*['"](?:node:)?fs(?:\/promises)?['"]\s*\)/;
   for (const f of jsFiles) {
     const src = fs.readFileSync(f, 'utf8');
     // 检查 require() 零第三方依赖
@@ -67,6 +68,7 @@ test('插件层运行时零第三方依赖与严格只读边界', () => {
     }
     // 检查严格只读边界
     assert.doesNotMatch(src, writeCallRe, `${path.relative(ROOT, f)} 违反插件只读边界，出现文件写入调用`);
+    assert.doesNotMatch(src, destructuredWriteRe, `${path.relative(ROOT, f)} 违反插件只读边界，解构引入了文件写入函数`);
   }
 });
 

@@ -1,65 +1,31 @@
 {
-  "description": "review-report.md 输出规范",
+  "description": "review-report.md — 独立只读视角的分级代码审阅缺陷报告",
   "outputFormat": "markdown",
   "document": {
-    "title": "复审报告",
-    "titleFormat": "固定文本",
-    "description": "基于 check-list.md 逐条核对产出物的复审结果。",
-    "separators": true
+    "title": "代码审阅报告（Review Report）",
+    "titleFormat": "固定文本"
   },
   "sections": [
     {
-      "heading": "{{ 条目名称 }}",
+      "heading": "审阅结论",
       "level": 2,
       "required": true,
-      "format": "group",
-      "extensible": true,
-      "description": "每个 checklist 条目对应一个 section，包含结论和备注",
-      "subsections": [
-        {
-          "heading": "结论",
-          "level": 3,
-          "required": true,
-          "format": "text",
-          "extensible": false,
-          "description": "通过 / 不通过 / 不适用"
-        },
-        {
-          "heading": "备注",
-          "level": 3,
-          "required": true,
-          "format": "prose",
-          "extensible": false,
-          "description": "具体发现，引用文件路径和行号"
-        }
-      ]
+      "format": "list",
+      "description": "给出总体判定（通过 / 有条件通过 / 不通过）与 P1 / P2 / P3 问题统计"
     },
     {
-      "heading": "复审摘要",
+      "heading": "问题清单",
       "level": 2,
       "required": true,
-      "format": "table",
-      "columns": ["条目", "结论"],
-      "extensible": false,
-      "description": "所有条目的结论汇总表"
+      "format": "prose",
+      "extensible": true,
+      "description": "按 P1（必须修复）/ P2（建议修复）/ P3（可选优化）分节列出真实问题（含位置、问题、建议与标签如 [缺陷]/[逻辑特化]/[过度校验]）；无问题则明确写「无 P1/P2 问题」"
     }
   ],
   "rules": [
-    "每个 checklist 条目必须有对应的 section",
-    "结论必须是「通过」「不适用」或「不通过」之一",
-    "不通过的条目必须在备注中引用具体文件路径和行号",
-    "复审摘要必须列出所有条目的结论"
+    "每条问题必须标注真实代码位置（文件:行号）、具体影响路径与可操作建议，禁止空泛评论或凑条数",
+    "多模型评审时标注 [高置信度] 或 [待确认]，并在报告末尾注明参与模型列表",
+    "文档仅保留纯净终版，不写 revision、修订摘要或确认菜单模板"
   ],
-  "example": "# 复审报告\n\n> 基于 check-list.md 逐条核对产出物的复审结果。\n\n---\n\n## 代码规范\n\n### 结论\n\n通过\n\n### 备注\n\n代码符合项目规范，命名一致。\n\n---\n\n## 错误处理\n\n### 结论\n\n不通过\n\n### 备注\n\nsrc/api/theme.js 第 42 行缺少异常捕获，可能导致未处理的 Promise 拒绝。\n\n---\n\n## 复审摘要\n\n| 条目 | 结论 |\n|---|---|\n| 代码规范 | 通过 |\n| 错误处理 | 不通过 |",
-  "fieldDocs": {
-    "sections[].format": "内容格式类型。group=复审条目分组（含结论 + 备注子节）；text=结论文本（通过/不通过/不适用）；prose=备注段落（引用文件路径和行号）；table=复审摘要汇总表",
-    "sections[].extensible": "是否允许 agent 扩展。true=条目数量随 checklist 变化；false=结构固定（如复审摘要表）",
-    "sections[].subsections": "group 格式下的子 section。每个复审条目包含结论（text）和备注（prose）两个子节",
-    "sections[].columns": "table 格式的列名定义，复审摘要固定为 [\"条目\", \"结论\"]",
-    "sections[0].heading": "复审条目标题，与 check-list.md 中的条目名称一一对应",
-    "sections[0].subsections[0].format": "结论使用 text 格式，取值为「通过」「不通过」「不适用」三者之一",
-    "sections[0].subsections[1].format": "备注使用 prose 格式。不通过时必须引用具体文件路径和行号，如 src/api/theme.js 第 42 行",
-    "sections[1].format": "复审摘要使用 table 格式，列出所有条目名称和对应结论",
-    "document.titleFormat": "标题格式。固定文本=原样输出「复审报告」"
-  }
+  "example": "# 代码审阅报告（Review Report）\n\n> 审阅范围：`feat/issue-105-cleanup`（4 files, +135 / -27）｜对照基线：`plan.md`｜评审模式：独立只读 Sub-Agent\n\n## 审阅结论\n- **总体判定**：**有条件通过（建议先修 1 项 P1 与 1 项 P2）**\n- **问题统计**：P1 阻断 1 项｜P2 重要 1 项｜P3 建议 0 项\n\n## 问题清单\n\n### P1（必须修复）\n1. **`[缺陷]` `pack install --force` 自删源目录导致数据丢失**\n   - **位置**：`tools/commands/pack.js:95-110`\n   - **问题**：源目录与目标目录指向同一路径时先删除再拷贝导致数据丢失。\n   - **建议**：删除前增加同路径与父子嵌套检测，直接报错退出。\n\n### P2（建议修复）\n1. **`[过度校验]` `plan/validate.js` 强校验字符数误差 ≤5% 误伤合法方案**\n   - **位置**：`atom-tasks/plan/validate.js:68-89`\n   - **问题**：正常精简即触发误报拦截。\n   - **建议**：移除字数误差计算，仅保留引用分册存在且非空硬拦。"
 }

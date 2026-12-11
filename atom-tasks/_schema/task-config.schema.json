@@ -23,6 +23,11 @@
       "minLength": 1,
       "description": "任务一句话描述（10）：注册表数据源，list tasks 呈现；与 prompt.md 首部引言保持同义"
     },
+    "positioning": {
+      "type": "string",
+      "minLength": 1,
+      "description": "任务显式定位与边界声明：一句话明确负责什么与不做什么，与同目录 prompt.md 顶部引言同源"
+    },
     "category": {
       "enum": [
         "core",

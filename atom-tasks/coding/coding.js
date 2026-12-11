@@ -1,37 +1,75 @@
 'use strict';
-// coding 的 ctx 引擎（D12）：按「存在性容错」动态注入——
-// 工作目录（09 弱依赖：state 现算）；spec.md / plan.md 必需；
-// test-plan.md、tasks/ 目录下的 task-NN.md 存在才注入。
+// coding 的 ctx 引擎（松耦合回退）：
+// 必注 resolveWorkdir(state, statePath) 与当前 git 分支；
+// 按存在即注回退链注入：tasks.md（或 tasks/tasks.md / tasks/task-*.md）→ plan.md（含 plans/*.md 索引）→ spec.md → requirement.md；
+// 任意一项存在即可启动，全缺失时提示结合用户原始目标与仓库现状推进（绝不因缺 plan.md 崩溃）。
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { resolveWorkdir } = require('../../tools/lib/workdir');
+
+function currentBranch(dir) {
+  try {
+    const r = spawnSync('git', ['branch', '--show-current'], { cwd: dir, encoding: 'utf8' });
+    if (r.status === 0 && String(r.stdout).trim()) return String(r.stdout).trim();
+  } catch { /* non-git */ }
+  return null;
+}
 
 module.exports = {
   assemble({ state, statePath, sections }) {
     const runDir = path.dirname(statePath);
-    const ctxParts = [resolveWorkdir(state, statePath).ctx];
+    const wd = resolveWorkdir(state, statePath);
+    const br = currentBranch(wd.dir) || (state && state.git && state.git.branch) || null;
+    const ctxParts = [
+      wd.ctx + (br ? `\n- 当前 Git 分支：${br}` : ''),
+    ];
 
-    const pushFile = (title, file, required) => {
-      const p = path.join(runDir, file);
-      if (fs.existsSync(p)) {
+    let injectedAnyUpstream = false;
+    const pushIfExists = (title, rel) => {
+      const p = path.join(runDir, rel);
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) {
         ctxParts.push(`## Context: ${title}\n\n${fs.readFileSync(p, 'utf8').trim()}`);
-      } else if (required) {
-        throw new Error(`必需上下文缺失: ${p}`);
+        injectedAnyUpstream = true;
+        return true;
       }
+      return false;
     };
 
-    pushFile('Alignment Spec', 'spec.md', true);
-    pushFile('Plan', 'plan.md', true);
-    pushFile('Test Plan', 'test-plan.md', false);
-
-    const tasksDir = path.join(runDir, 'tasks');
-    if (fs.existsSync(tasksDir) && fs.statSync(tasksDir).isDirectory()) {
-      const taskFiles = fs.readdirSync(tasksDir).filter((f) => /^task-.*\.md$/.test(f)).sort();
-      if (taskFiles.length) {
-        const body = taskFiles.map((f) => `### ${f}\n\n${fs.readFileSync(path.join(tasksDir, f), 'utf8').trim()}`).join('\n\n');
-        ctxParts.push(`## Context: Tasks\n\n${body}`);
+    // 1. 可选任务切片（packs/tasking 产物：优先 tasks.md，兼容 tasks/tasks.md 与旧 tasks/task-*.md）
+    if (!pushIfExists('Tasks（垂直切片清单）', 'tasks.md')) {
+      if (!pushIfExists('Tasks（垂直切片清单）', path.join('tasks', 'tasks.md'))) {
+        const legacyTasksDir = path.join(runDir, 'tasks');
+        if (fs.existsSync(legacyTasksDir) && fs.statSync(legacyTasksDir).isDirectory()) {
+          const files = fs.readdirSync(legacyTasksDir).filter((f) => /^task-.*\.md$/.test(f)).sort();
+          if (files.length) {
+            const body = files.map((f) => `### ${f}\n\n${fs.readFileSync(path.join(legacyTasksDir, f), 'utf8').trim()}`).join('\n\n');
+            ctxParts.push(`## Context: Tasks\n\n${body}`);
+            injectedAnyUpstream = true;
+          }
+        }
       }
+    }
+
+    // 2. Plan（含可选 plans/*.md 索引清单）
+    if (pushIfExists('Plan', 'plan.md')) {
+      const plansDir = path.join(runDir, 'plans');
+      if (fs.existsSync(plansDir) && fs.statSync(plansDir).isDirectory()) {
+        const partsList = fs.readdirSync(plansDir).filter((f) => f.endsWith('.md')).sort();
+        if (partsList.length) {
+          ctxParts.push(`## Context: Plan 分册索引（按需阅读）\n\n${partsList.map((f) => `- ${path.join(plansDir, f)}`).join('\n')}`);
+        }
+      }
+    }
+
+    // 3. Spec 与 Requirement（存在即注）
+    pushIfExists('Alignment Spec', 'spec.md');
+    pushIfExists('Requirement', 'requirement.md');
+
+    if (!injectedAnyUpstream) {
+      const titleLine = state && state.title ? `- Run Title：${state.title}\n` : '';
+      ctxParts.push(`## Context: 裸跑兜底提示\n\n${titleLine}- 未检测到上游 plan.md / spec.md / requirement.md，请依据当前会话用户原始目标与工作区代码现状直接实施。`);
     }
 
     const parts = [];

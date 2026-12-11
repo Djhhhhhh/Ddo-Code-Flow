@@ -1,13 +1,44 @@
 {
   "name": "review",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "category": "core",
-  "desc": "代码/文档复审（sub-agent 逐条核对清单，产出 review-report）",
-  "output": "review-report.md",
+  "desc": "以独立只读视角对照 6 大维度审阅改动并输出分级缺陷报告",
+  "positioning": "负责以独立只读视角对照需求/方案与 6 大评审维度检出代码缺陷、范围漂移、逻辑特化与过度校验，并产出 review-report.md；不负责在审阅阶段私自修改源码或替代自动化测试执行",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "以独立只读视角执行 6 维度代码审阅并生成 review-report.md",
+      "type": "action",
+      "output": "review-report.md"
+    },
+    {
+      "id": "02",
+      "summary": "审阅确认门（同意 / 定向修复 / 提问 / 驳回）",
+      "type": "human",
+      "output": { "updates": ["review-report.md"] },
+      "gate": {
+        "options": [
+          { "name": "同意", "desc": "认可审阅结论并放行下一阶段", "action": "next --decision 同意" },
+          { "name": "定向修复", "desc": "仅针对用户勾选的 P1/P2 问题做最小修复并更新报告后重审", "action": "in-phase" },
+          { "name": "提问", "desc": "只读答疑，不修改代码与审阅状态", "action": "in-phase" },
+          { "name": "驳回", "desc": "退回 coding 阶段重新实现", "action": "rollback --stage coding" }
+        ]
+      }
+    }
+  ],
+  "configurable": [
+    {
+      "key": "models",
+      "desc": "可选多模型并行评审列表（为空时默认单独立只读视角）",
+      "default": []
+    }
+  ],
   "defaults": {
     "extra_ctx": "",
     "rules": [
-      "逐条对照 check-list.md 核对，每条给出 通过/不通过/不适用 与备注"
+      "01 阶段严格只读，绝不静默修改源码；优先调用宿主只读 Sub-Agent 规避作者自审盲区",
+      "只报告真实、可复现、有具体代码位置与影响路径的问题，不写空泛赞美，不凑条数",
+      "重点审查反逻辑特化（偏离仓库统一范式另起炉灶打硬编码补丁）与反过度校验（把语义建议写成高误报硬拦）"
     ]
   }
 }

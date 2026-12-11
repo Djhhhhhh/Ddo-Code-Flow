@@ -51,18 +51,60 @@ function installEntry(srcDir, destDir, forceCopy) {
   return 'copy';
 }
 
+function entryExists(p) {
+  try {
+    fs.lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isSameOrNested(a, b) {
+  const ra = path.resolve(a);
+  const rb = path.resolve(b);
+  const sameOrChild = (p1, p2) => {
+    const rel = path.relative(p1, p2);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  };
+  if (sameOrChild(ra, rb) || sameOrChild(rb, ra)) return true;
+  if (entryExists(ra) && entryExists(rb)) {
+    try {
+      const realA = fs.realpathSync(ra);
+      const realB = fs.realpathSync(rb);
+      if (sameOrChild(realA, realB) || sameOrChild(realB, realA)) return true;
+    } catch { /* 悬空软链等情况跳过 realpath */ }
+  }
+  return false;
+}
+
 function packList() {
   const packsDir = sources.packsRootDir();
-  const packs = sources.discoverPacks({ includeDisabled: true }).map((p) => ({
-    name: p.name,
-    version: p.version,
-    ...(p.description ? { description: p.description } : {}),
-    ...(p.minEngineVersion ? { minEngineVersion: p.minEngineVersion } : {}),
-    disabled: p.disabled,
-    dir: p.dir,
-    workflows: listDirWorkflows(p.workflowsDir),
-    tasks: listDirTasks(p.tasksDir),
-  }));
+  const packs = sources.discoverPacks({ includeDisabled: true, tolerant: true }).map((p) => {
+    if (!p.valid) {
+      return {
+        name: p.name,
+        dirName: p.dirName,
+        valid: false,
+        disabled: p.disabled,
+        dir: p.dir,
+        error: p.error,
+        workflows: [],
+        tasks: [],
+      };
+    }
+    return {
+      name: p.name,
+      version: p.version,
+      ...(p.description ? { description: p.description } : {}),
+      ...(p.minEngineVersion ? { minEngineVersion: p.minEngineVersion } : {}),
+      valid: true,
+      disabled: p.disabled,
+      dir: p.dir,
+      workflows: listDirWorkflows(p.workflowsDir),
+      tasks: listDirTasks(p.tasksDir),
+    };
+  });
   return { packsDir, packs };
 }
 
@@ -116,7 +158,10 @@ function packInstall(f, extraArgs) {
   const tasks = listDirTasks(info.tasksDir);
 
   const targetDir = path.join(sources.packsRootDir(), info.name);
-  if (fs.existsSync(targetDir) && f.force !== true) {
+  if (isSameOrNested(srcDir, targetDir)) {
+    throw new Error(`pack install: 源目录与目标安装目录相同或存在父子嵌套，已中止（禁止自删）: ${srcDir} ↔ ${targetDir}`);
+  }
+  if (entryExists(targetDir) && f.force !== true) {
     throw new Error(`Pack 已安装: ${info.name}（${targetDir}；如需覆盖请加 --force）`);
   }
   checkIncomingConflicts(info, workflows, tasks);

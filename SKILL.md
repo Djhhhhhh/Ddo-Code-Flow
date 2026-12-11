@@ -28,8 +28,7 @@ CLI 提供当前任务指令、校验产物并管理状态；代理完成实际�
 - 命令用法与参数细节：`node "<skillRoot>/tools/cli.js" --help` 及各命令 `--help`；
 - 启动问询序列（问题、选项、条件追问、参数映射）：`guide` 输出；
 - 各任务的指令与产出契约：`exec` 组装返回的指令文本（含其 Output Contract）；
-- 启动前置与收尾动作（worktree、交付链等）：所属 atom-tasks 任务文件
-  （`<有效任务目录>/<任务名>/prompt.md` 与 `config.json`）；
+- 启动前置与收尾动作（worktree 由引擎原生 `run start --worktree` / `run finish --cleanup-worktree` 维护；交付链由 `git-delivery` 承担）；
 - 运行位置、开门状态与可恢复 run：`status` / `resume` / `gate present` 输出与 state；
 - state 数据模型（schema v2 六分区、字段级契约）与各命令读写规则矩阵：
   `<skillRoot>/tools/STATE-SPEC.md`。
@@ -97,16 +96,13 @@ CLI 提供当前任务指令、校验产物并管理状态；代理完成实际�
 
 ### 启动前置动作
 
-仅在 guide 输出中选中相应能力时加载：
+仅在 guide 输出中选中相应能力时执行：
 
-- **worktree**：在 `run start` 前读取有效任务目录中的 `git-worktree/config.json`
-  与 `git-worktree/prompt.md`，按确认的配置执行（single / release-dev 创建成功后以
-  `run start --project "<工作树绝对路径>"` 启动；multi 先建隔离容器再以
-  `--multi-repos "<主检出列表>"` 启动，首位=主仓库）；创建失败立即暂停报告。
-  不把 git-worktree 加入运行中的阶段链。
+- **内置工作流与核心任务**：仓库内置 4 条正交工作流（`basic` 研发主链、`general` 非代码通用链、`test` 独立分层测试链、`delivery` 独立 Git 交付快捷链）与 14 个核心 GA 原子任务（`requirement`、`spec`、`research`、`plan`、`coding`、`working`、`review`、`reporting`、`git-delivery`、`test-scope`、`test-design`、`test-unit`、`test-api`、`test-e2e`）；可选孵化包位于 `packs/`（如 `packs/tasking/`）按需通过 `pack install` 挂载。
+- **worktree（引擎原生生命周期）**：直接使用 `run start --worktree <none|single|release-dev|multi>` 创建分支与隔离工作树（`release-dev` 附 `--base-branch <基线>`，`multi` 附 `--multi-repos "<主检出列表>"`，非 ASCII 标题附 `--branch <英文分支名>`），创建成功后引擎自动把生效 `projectRoot` 指向新工作树/容器；创建失败立即暂停报告，不产生半截 state。
 - **自定义工作流**：按 guide 指引执行 `list tasks`，与用户确定任务链；在系统临时
   目录写预设，通过 `--workflows-dir` 与 `--workflow` 启动；不得写入 skillRoot。
-  `~/.ddo/` 用户本地注册的预设与原子任务（`workflows/`、`atom-tasks/`）已被
+  `~/.ddo/` 用户本地注册的预设与原子任务（`workflows/`、`atom-tasks/`）与 `~/.ddo/packs/` 已安装 Workflow Pack 已被
   `list` / `guide` / `run start` 缺省合并发现（同名冲突 fail-fast，不遮蔽内置），
   已注册流程可直接按 `--workflow <名>` 启动，无需临时预设文件。
 
@@ -153,20 +149,18 @@ node "<skillRoot>/tools/cli.js" exec --state "<statePath>" --task <任务名> --
    一次 `next --decision` 会把同一决议用于所有当前确认门，仅当用户明确批准
    全部待审内容且决议对各门都合法时才统一推进。
 
-### 子流程与交付链收尾
+### 子流程与 Git 交付收尾
 
-- 任务执行中需要下沉子目标（如补充调研）时，以 `subflow start` 运行期创建；
+- 任务执行中需要下沉子目标（如在 `coding` 中跑完整分层测试 `subflow start --workflow test`，或补充调研）时，以 `subflow start` 运行期创建；
   子流程复用同一执行循环（以返回的子 statePath 驱动）。存在 active 子流程时，
   父流程的 `next` 与 `run finish` 被拦截；子流程完成后以 `subflow close` 收口。
   命令细节与三层深度上限见 `subflow --help` 与 `status`。
-- `closeout-worktree` 仅用于交付预设末段，进入时须为唯一当前位置；按该任务
-  exec 指令的专属顺序完成产物入库、推进收口与 worktree 清理，外层不再重复
-  validate、next、run finish 或 cleanup。
+- `git-delivery` 承担单仓与多仓推送、按仓库模板创建 PR/MR 及收尾确认；严禁将 `.ddo/` 运行过程文件提交进业务仓库。
 
 ## 结束与异常
 
-- `next` 返回 `completed: true` 且任务未自行收口时，执行
-  `run finish --state "<statePath>" --status done`，再报告交付结果；
+- `next` 返回 `completed: true` 时，执行
+  `run finish --state "<statePath>" --status done`（若使用隔离 worktree 且经用户确认清理，附加 `--cleanup-worktree`），再报告交付结果；
   不把阶段完成误当成已结束运行。
 - 恢复时当前位置已为空：按 `status` / `resume` 返回的可用命令收口，
   不再调用 exec 或 next。
@@ -175,10 +169,8 @@ node "<skillRoot>/tools/cli.js" exec --state "<statePath>" --task <任务名> --
 - 回退使用 `rollback --state "<statePath>" --stage "<stageId>"`，每次一个阶段，
   按返回的新位置重新执行（产物归档语义见其 `--help`）。
 - 检查退出码与 stderr：0 成功、1 失败或被拦截、2 用法错误；普通命令 stdout 为
-  JSON，exec stdout 为指令文本。
-- 非 closeout-worktree 的 worktree 清理：finish 前读取有效任务目录中的
-  `cleanup-worktree/prompt.md` 并保留必要路径与分支信息，finish 后按该任务清理；
-  不擅自丢弃未提交变更或删除未合并分支。
+  JSON，exec stdout 为指令文本；校验非阻断提醒会在 stderr 输出 `[校验提示]` 且保持 exit 0。
+- worktree 清理安全红线：`run finish --cleanup-worktree` 拒绝删除含未提交改动的工作树（除非显式 `--force`）或当前 cwd 所在工作树，且永不自动删除任何本地分支、未合并分支或远程分支。
 - 执行 finish 前处理需保留的材料（临时模式的 runDir 在 finish 后会被删除）。
 
 ## 不可越界

@@ -96,7 +96,11 @@ function runValidate(f) {
     process.exitCode = 1;
     return { validated: false, missing, errors, ...(warnings.length ? { warnings } : {}) };
   }
-  return warnings.length ? { validated: true, warnings } : { validated: true };
+  if (warnings.length) {
+    process.stderr.write(`[校验提示] ${warnings.join('；')}\n`);
+    return { validated: true, warnings };
+  }
+  return { validated: true };
 }
 
 function runRollback(f) {

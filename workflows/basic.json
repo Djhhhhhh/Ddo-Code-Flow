@@ -1,12 +1,25 @@
 {
   "name": "basic",
-  "version": "1.0.0",
-  "description": "基础链路：requirement → spec → plan → coding → reporting",
+  "version": "3.0.0",
+  "description": "代码研发主链：requirement → spec → [可选 research] → plan → coding → [可选 review] → reporting → [可选 git-delivery]",
+  "startup": {
+    "question": "本次研发是否启用可选增强阶段？（默认 5 步轻量研发）",
+    "multiSelect": true,
+    "options": [
+      { "name": "research", "desc": "research（深度调研与技术选型）" },
+      { "name": "review", "desc": "review（独立只读代码复审）" },
+      { "name": "git-delivery", "desc": "git-delivery（推送/建 PR/收口）" }
+    ],
+    "mapToConfig": "requirement.addons"
+  },
   "stages": [
     { "task": "requirement", "dependOn": [] },
     { "task": "spec", "dependOn": ["requirement"] },
-    { "task": "plan", "dependOn": ["spec"] },
+    { "task": "research", "dependOn": ["spec"], "when": { "config": "requirement.addons", "includes": "research" } },
+    { "task": "plan", "dependOn": ["research"] },
     { "task": "coding", "dependOn": ["plan"] },
-    { "task": "reporting", "dependOn": ["coding"] }
+    { "task": "review", "dependOn": ["coding"], "when": { "config": "requirement.addons", "includes": "review" } },
+    { "task": "reporting", "dependOn": ["review"] },
+    { "task": "git-delivery", "dependOn": ["reporting"], "when": { "config": "requirement.addons", "includes": "git-delivery" } }
   ]
 }

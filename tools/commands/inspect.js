@@ -9,6 +9,7 @@ const sources = require('../lib/sources');
 const { readDependencies, checkDependencies } = require('../lib/deps');
 const { statusView, runMeta, tryLoadState, resumeRow } = require('../lib/status-view');
 const { readPreferences } = require('../lib/preferences');
+const { WORKTREE_MODES } = require('../lib/worktree');
 const { ATOM_TASKS_DIR, NAME_RE, UsageError, tasksDirFor } = require('../lib/cli-helpers');
 
 function runStatus(f) {
@@ -88,6 +89,7 @@ function listTasks(f) {
         version: cfg.version,
         ...(cfg.category ? { category: cfg.category } : {}),
         ...(cfg.desc ? { desc: cfg.desc } : {}),
+        ...(cfg.positioning ? { positioning: cfg.positioning } : {}),
         phases: (Array.isArray(cfg.phases) ? cfg.phases : [{ id: '01', type: 'action' }]).map((ph) => ({
           id: String(ph.id).padStart(2, '0'),
           ...(ph.summary ? { summary: ph.summary } : {}),
@@ -141,34 +143,23 @@ function listWorkflows(f) {
   return { workflows };
 }
 
-function guideWorktreeQuestion(tasksDir) {
-  let modeNote = '';
-  let def = 'none';
-  try {
-    const cfg = sources.readTaskConfig(tasksDir, 'git-worktree');
-    const mode = (cfg.configurable || []).find((c) => c.key === 'mode');
-    if (mode) {
-      if (typeof mode.desc === 'string') modeNote = mode.desc;
-      if (mode.default) def = mode.default;
-    }
-  } catch { /* config 不可读时固定文案兜底 */ }
+function guideWorktreeQuestion() {
+  const def = (WORKTREE_MODES.find((m) => m.default) || { name: 'none' }).name;
   const mark = (name) => (name === def ? '（缺省）' : '');
-  const releaseDevFollowUp = { whenOption: 'release-dev', question: '基线（发布）分支名？（对应 base_branch 旋钮）', freeText: true };
+  const releaseDevFollowUp = { whenOption: 'release-dev', question: '基线（发布）分支名？（对应 --base-branch 参数）', freeText: true };
   const multiFollowUp = {
     whenOption: 'multi',
-    question: '涉及哪些仓库？（主检出绝对路径，逗号分隔，首位=主仓库；agent 依需求分析提出候选清单，经用户确认/修订后生效）',
+    question: '涉及哪些仓库？（主检出绝对路径，逗号分隔，首位=主仓库；agent 依需求分析提出候选清单，经用户确认/修订后传入 --multi-repos）',
     freeText: true,
   };
   return {
     id: 'worktree',
-    question: 'worktree 场景？（决定启动形态与分支基线）',
-    ...(modeNote ? { note: modeNote } : {}),
-    options: [
-      { name: 'none', desc: `不使用：主检出/当前目录直接 run start${mark('none')}` },
-      { name: 'single', desc: `单分支：前置建分支与工作树（基线=仓库主分支）→ run start --project <工作树>${mark('single')}` },
-      { name: 'release-dev', desc: `发布+开发：同 single，基线=发布分支（追问基线名）${mark('release-dev')}` },
-      { name: 'multi', desc: `多仓库隔离：前置建隔离容器目录（根含 .ddo，内并列各仓库 worktree）→ run start --project <容器> --multi-repos <主检出列表>${mark('multi')}` },
-    ],
+    question: 'worktree 场景？（直接传入 run start --worktree <mode>）',
+    note: '引擎原生支持 run start --worktree <none|single|release-dev|multi>，结束后可用 run finish --cleanup-worktree 安全清理',
+    options: WORKTREE_MODES.map((m) => ({
+      name: m.name,
+      desc: `${m.desc}${mark(m.name)}`,
+    })),
     followUp: releaseDevFollowUp,
     followUps: [releaseDevFollowUp, multiFollowUp],
   };
@@ -209,7 +200,7 @@ function runGuide(f) {
     } : {}),
     questions: [
       { id: 'goal', question: '本次要做什么？一句话即为 --title（worktree 场景下同时是分支名的语义来源）', freeText: true },
-      guideWorktreeQuestion(tasksDir),
+      guideWorktreeQuestion(),
       {
         id: 'mode',
         question: '用哪个工作流模式？',
@@ -239,7 +230,7 @@ function runGuide(f) {
         ],
       },
     ],
-    hint: '逐问呈现给用户（优先宿主提问工具；检测不到该工具能力时降级为文本一问一答，答复同等效力），答案依次对应：--title / worktree 前置动作（single·release-dev 先建分支与工作树，分支名取自 goal 答案，再 run start --project <工作树绝对路径>）/ --workflow（或自定义流程）/ --type；居所选「临时」时附加 --ephemeral；mode 问带 followUps[].mapToConfig 时，所选答案集合以 --config <task>.<key>=\'<JSON 数组>\' 传入 run start',
+    hint: '逐问呈现给用户（优先宿主提问工具；检测不到该工具能力时降级为文本一问一答，答复同等效力），答案依次对应：--title / --worktree <none|single|release-dev|multi>（release-dev 附 --base-branch，multi 附 --multi-repos；非 ASCII 标题附 --branch <英文名>）/ --workflow（或自定义流程）/ --type；居所选「临时」时附加 --ephemeral；mode 问带 followUps[].mapToConfig 时，所选答案集合以 --config <task>.<key>=\'<JSON 数组>\' 传入 run start',
   };
 }
 

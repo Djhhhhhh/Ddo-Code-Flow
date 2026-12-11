@@ -17,6 +17,7 @@ const BUILTIN_WORKFLOWS_DIR = path.join(REPO_ROOT, 'workflows');
 const BUILTIN_TASKS_DIR = path.join(REPO_ROOT, 'atom-tasks');
 const PACK_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)/;
+const DISABLED_MARKER = '.disabled';
 
 /** 用户本地注册目录（每次现算，尊重 DDO_HOME 变更；不缓存）。 */
 function userWorkflowsDir() {
@@ -69,7 +70,7 @@ function resolvePackSubdir(packDir, rel, field) {
 }
 
 /** 校验 pack.json 契约并返回规范化描述。 */
-function validatePackManifest(manifest, packDir) {
+function validatePackManifest(manifest, packDir, { skipEngineCheck = false } = {}) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
     throw new Error(`pack.json 须为 JSON 对象: ${packDir}`);
   }
@@ -83,9 +84,11 @@ function validatePackManifest(manifest, packDir) {
     if (!parseSemver(manifest.minEngineVersion)) {
       throw new Error(`pack.json (${manifest.name}) minEngineVersion 格式非法: ${manifest.minEngineVersion}`);
     }
-    const cur = engineVersion();
-    if (compareSemver(cur, manifest.minEngineVersion) < 0) {
-      throw new Error(`Pack ${manifest.name} 要求引擎版本 >= ${manifest.minEngineVersion}，当前版本 ${cur}`);
+    if (!skipEngineCheck) {
+      const cur = engineVersion();
+      if (compareSemver(cur, manifest.minEngineVersion) < 0) {
+        throw new Error(`Pack ${manifest.name} 要求引擎版本 >= ${manifest.minEngineVersion}，当前版本 ${cur}`);
+      }
     }
   }
   const workflowsRel = manifest.workflowsDir === undefined ? 'workflows' : manifest.workflowsDir;
@@ -105,8 +108,8 @@ function validatePackManifest(manifest, packDir) {
   };
 }
 
-/** 扫描 ~/.ddo/packs/<packName>/pack.json（默认跳过禁用项；includeDisabled=true 返回全量）。 */
-function discoverPacks({ includeDisabled = false } = {}) {
+/** 扫描 ~/.ddo/packs/<packName>/pack.json（默认跳过禁用项；includeDisabled=true 返回全量；tolerant=true 捕获单包异常）。 */
+function discoverPacks({ includeDisabled = false, tolerant = false } = {}) {
   const root = packsRootDir();
   if (!fs.existsSync(root)) return [];
   let entries = [];
@@ -122,11 +125,26 @@ function discoverPacks({ includeDisabled = false } = {}) {
     if (!isDir) continue;
     const manifestFile = path.join(packDir, 'pack.json');
     if (!fs.existsSync(manifestFile)) continue;
-    const raw = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-    const info = validatePackManifest(raw, packDir);
-    const disabled = info.disabled || fs.existsSync(path.join(packDir, '.disabled'));
-    if (disabled && !includeDisabled) continue;
-    packs.push({ ...info, disabled, dirName: ent.name });
+    const hasDotDisabled = fs.existsSync(path.join(packDir, DISABLED_MARKER));
+    if (!includeDisabled && hasDotDisabled) continue;
+    try {
+      const raw = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+      const rawDisabled = !!(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.disabled === true);
+      const disabled = hasDotDisabled || rawDisabled;
+      if (!includeDisabled && disabled) continue;
+      const info = validatePackManifest(raw, packDir, { skipEngineCheck: disabled });
+      packs.push({ ...info, disabled, valid: true, dirName: ent.name });
+    } catch (e) {
+      if (!tolerant) throw e;
+      packs.push({
+        dirName: ent.name,
+        name: ent.name,
+        dir: path.resolve(packDir),
+        valid: false,
+        disabled: hasDotDisabled,
+        error: e.message,
+      });
+    }
   }
   return packs;
 }
@@ -150,7 +168,8 @@ function taskSources(primary) {
     { kind: 'builtin', dir: BUILTIN_TASKS_DIR },
     { kind: 'user', dir: userTasksDir() },
   ];
-  for (const p of discoverPacks()) {
+  for (const p of discoverPacks({ tolerant: true })) {
+    if (!p.valid) continue;
     if (fs.existsSync(p.tasksDir)) {
       list.push({ kind: `pack:${p.name}`, pack: p.name, dir: p.tasksDir });
     }
@@ -195,7 +214,8 @@ function workflowSources(explicitDir) {
     { kind: 'builtin', dir: BUILTIN_WORKFLOWS_DIR },
     { kind: 'user', dir: userWorkflowsDir() },
   ];
-  for (const p of discoverPacks()) {
+  for (const p of discoverPacks({ tolerant: true })) {
+    if (!p.valid) continue;
     if (fs.existsSync(p.workflowsDir)) {
       list.push({ kind: `pack:${p.name}`, pack: p.name, dir: p.workflowsDir });
     }
@@ -243,6 +263,7 @@ function resolveWorkflowFile(explicitDir, name) {
 module.exports = {
   BUILTIN_WORKFLOWS_DIR,
   BUILTIN_TASKS_DIR,
+  DISABLED_MARKER,
   userWorkflowsDir,
   userTasksDir,
   packsRootDir,

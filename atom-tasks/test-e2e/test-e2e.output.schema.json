@@ -1,37 +1,31 @@
 {
-  "description": "e2e-test-report.md（e2e 测试报告，双形态骨架）的结构规范：执行形态、用例与结果（指南或自动化结果）、结论",
+  "description": "e2e-test-report.md — 端到端浏览器验证报告（兼容自动化实跑与人工降级指南双形态）",
   "outputFormat": "markdown",
   "document": {
-    "title": "e2e 测试报告",
-    "titleFormat": "固定文本",
-    "separators": true
+    "title": "E2E 测试报告（E2E Test Report）",
+    "titleFormat": "固定文本"
   },
   "sections": [
     {
-      "heading": "执行形态",
+      "heading": "E2E 场景与结果",
       "level": 2,
       "required": true,
-      "format": "text",
-      "description": "人工 e2e 测试指南 或 通过工具能力自动化测试；标注与计划所选是否一致（偏差须记录原因与用户确认）"
-    },
-    {
-      "heading": "e2e 用例与结果",
-      "level": 2,
-      "required": true,
-      "format": "list",
-      "description": "人工形态=逐用例的步骤与每步预期（状态=待人工执行）；自动形态=逐用例的操作、结果与证据"
+      "format": "table",
+      "columns": ["ID"],
+      "extensible": true,
+      "description": "自动化形态列：ID | 端到端场景 | 状态 | 证据 / 备注；人工降级形态列：ID | 操作步骤 | 预期结果 | 人工核验"
     },
     {
       "heading": "结论",
       "level": 2,
       "required": true,
-      "format": "text",
-      "description": "功能验证结论与遗留项（含依赖检查结论、人工执行待办）"
+      "format": "list",
+      "description": "写明 PASS / FAIL / MANUAL_PENDING，确认未修改业务源码且临时 dev server 已终止"
     }
   ],
   "rules": [
-    "形态必须与计划一致；偏差须记录原因与用户确认过程",
-    "人工形态须含可执行步骤与预期且整体状态为待人工执行；自动形态须逐用例记录结果证据",
-    "自动化形态须记录执行前依赖复查结论"
-  ]
+    "顶部一行写明执行方式（Playwright / 宿主内置浏览器 / 浏览器 MCP / 人工降级）与临时服务清理状态",
+    "绝不私自修改业务代码，临时拉起的 dev server 必须在测试结束后停止"
+  ],
+  "example": "# E2E 测试报告（E2E Test Report）\n\n> 执行方式：自动化（Playwright `npx playwright test e2e/theme.spec.ts`）｜临时服务：`vite --port 4173`（已停止）｜统计：2 pass / 0 fail\n\n## E2E 场景与结果\n| ID | 端到端场景 | 状态 | 证据 / 备注 |\n|---|---|---|---|\n| E-01 | 登录后切换深色主题，刷新后保持深色 | PASS | `html[data-theme=\"dark\"]` 持久化，无 Console Error |\n\n## 结论\n- **结论**：**PASS**（未修改业务代码；临时 dev server 已终止）。"
 }

@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const FORBIDDEN_PREFIXES = ['eval/', 'plugins/', 'tools/tests/', 'docs/index.html'];
+const FORBIDDEN_PREFIXES = ['eval/', 'plugins/', 'tools/tests/', 'docs/index.html', 'packs/'];
 
 function collectFiles(relEntry, out) {
   const clean = relEntry.replace(/\/+$/, '');
@@ -37,6 +37,7 @@ function buildManifest() {
   if (!whitelist.length) throw new Error('package.json 缺少 files 白名单');
 
   const collected = [];
+  collectFiles('package.json', collected);
   for (const entry of whitelist) collectFiles(entry, collected);
 
   // 去重并排序

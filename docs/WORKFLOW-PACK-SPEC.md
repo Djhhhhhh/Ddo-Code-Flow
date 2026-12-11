@@ -66,11 +66,17 @@ node tools/cli.js pack remove ddo-eval-pack
 
 ## 5. 原子任务生命周期分级（`category`）
 
-`atom-tasks/_schema/task-config.schema.json` 声明可选字段 `category`，用于在 `list tasks` 中区分任务角色：
+`atom-tasks/_schema/task-config.schema.json` 声明 `category` 与 `positioning` 字段，用于在 `list tasks` 中区分任务角色与边界：
 
 | `category` | 含义 | 代表任务 |
 |---|---|---|
-| `core` | 通用核心工程积木（主干工作流阶段） | `requirement`, `spec`, `plan`, `coding`, `reporting`, `deliver-pr`, `test-*` |
-| `hook` | 启动前置与收尾钩子 | `git-worktree`, `cleanup-worktree`, `closeout-worktree` |
-| `optional` | 可选扩展任务 | `delivery-doc`, `issue-fetch`, `remote-gate` |
-| `deprecated` | 已弃用（保留兼容，建议迁移至替代任务） | `create-pr`（由 `deliver-pr` 替代） |
+| `core` | 通用核心工程积木（全部 14 个内置 GA 任务均为 `core`，零 `hook` 假任务、零 `deprecated` 残留） | `requirement`, `spec`, `research`, `plan`, `coding`, `working`, `review`, `reporting`, `git-delivery`, `test-*` |
+| `optional` | Pack 提供的可选扩展或孵化任务 | `packs/tasking` 的 `task-decompose`、`eval/bench/ddo-pack` 的 `eval-*` / `report-*` |
+
+## 6. 第三方 Pack 校验脚本安全与设计守则
+
+- **信任边界**：原子任务可选声明 `validator`（必须为任务目录内单段 `.js` 文件名，匹配 `/^[A-Za-z0-9._-]+\.js$/`），由引擎在 `validate` 阶段加载并运行。该脚本运行于当前 Node 进程内（非沙箱隔离），安装第三方 Workflow Pack 前请先审阅其 `*.js` 钩子源码，仅安装可信来源。
+- **校验分层（机管事实，人审语义）**：
+  - `errors`（硬拦 `exit 1`）仅用于物理文件缺失/为空、路径防逃逸、机器消费的 JSON 字段/类型、极简大骨架与显式引用分册存在性；
+  - 面向人读 Markdown 的启发式检查（如代码块外疑似残留 `{{ ... }}` 占位符、未登记的分册文件等）**优先写入 `warnings`**（`exit 0` + `stderr` `[校验提示]`），避免字符数误差比对或高误报硬拦阻断正常交付。
+

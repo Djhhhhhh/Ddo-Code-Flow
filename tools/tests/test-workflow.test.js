@@ -57,7 +57,7 @@ test('test 预设：list workflows 传导 stages 与 startup 声明', () => {
     const out = JSON.parse(r.stdout);
     const t = out.workflows.find((w) => w.name === 'test');
     assert.ok(t, 'test 预设应出现在清单');
-    assert.deepStrictEqual(t.stages, ['test-scope', 'test-design', 'test-unit', 'test-api', 'test-e2e', 'test-reporting']);
+    assert.deepStrictEqual(t.stages, ['test-scope', 'test-design', 'test-unit', 'test-api', 'test-e2e', 'reporting']);
     assert.equal(t.startup.mapToConfig, 'test-design.capabilities');
     assert.ok(t.startup.options.length >= 3);
   } finally {
@@ -65,7 +65,7 @@ test('test 预设：list workflows 传导 stages 与 startup 声明', () => {
   }
 });
 
-test('run start --workflow test：全能力链物化 6 阶段 + capabilities 预填', () => {
+test('run start --workflow test：全能力链物化 6 阶段 + capabilities/unitMode 预填', () => {
   const sb = sandbox();
   try {
     const r = cli(['run', 'start', '--title', '测试链冒烟', '--workflow', 'test', '--project', sb.project], sb);
@@ -73,15 +73,17 @@ test('run start --workflow test：全能力链物化 6 阶段 + capabilities 预
     const out = JSON.parse(r.stdout);
     assert.deepStrictEqual(out.currentStage, ['test-scope:01']);
     assert.deepStrictEqual(out.atomTasks['test-design'].capabilities, ['unit', 'api', 'e2e']);
+    assert.equal(out.atomTasks['test-design'].unitMode, 'parallel');
     assert.ok(!('prunedStages' in out), '全能力链无裁剪');
     const state = JSON.parse(fs.readFileSync(out.statePath, 'utf8'));
     assert.equal(Object.keys(state.stages).length, 6);
-    assert.deepStrictEqual(state.stages['test-api'].dependOn, ['test-unit']); // 线性链
-    assert.deepStrictEqual(state.stages['test-reporting'].dependOn, ['test-e2e']);
-    // exec 冒烟：首相位指令可组装（含产出契约）
+    assert.deepStrictEqual(state.stages['test-unit'].dependOn, ['test-design']);
+    assert.deepStrictEqual(state.stages['test-api'].dependOn, ['test-design']);
+    assert.deepStrictEqual(state.stages['test-e2e'].dependOn, ['test-design']);
+    assert.deepStrictEqual(state.stages.reporting.dependOn, ['test-unit', 'test-api', 'test-e2e']);
     const e = cli(['exec', '--state', out.statePath, '--task', 'test-scope'], sb);
     assert.equal(e.status, 0, e.stderr);
-    assert.match(e.stdout, /设定测试范围/);
+    assert.match(e.stdout, /测试范围界定/);
     assert.match(e.stdout, /Output Contract（产出契约：test-scope\.md）/);
   } finally {
     cleanup(sb);
@@ -101,8 +103,8 @@ test('--config capabilities=["unit"]：裁掉 api/e2e，依赖重接到最近存
     const out = JSON.parse(r.stdout);
     assert.deepStrictEqual(out.prunedStages, ['test-api', 'test-e2e']);
     const state = JSON.parse(fs.readFileSync(out.statePath, 'utf8'));
-    assert.deepStrictEqual(Object.keys(state.stages), ['test-scope', 'test-design', 'test-unit', 'test-reporting']);
-    assert.deepStrictEqual(state.stages['test-reporting'].dependOn, ['test-unit']); // e2e 被裁 → 重接到 unit
+    assert.deepStrictEqual(Object.keys(state.stages), ['test-scope', 'test-design', 'test-unit', 'reporting']);
+    assert.deepStrictEqual(state.stages.reporting.dependOn, ['test-unit', 'test-design']);
     assert.deepStrictEqual(state.atomTasks['test-design'].capabilities, ['unit']);
   } finally {
     cleanup(sb);
@@ -120,8 +122,8 @@ test('--config capabilities=[]：全部执行层裁掉，reporting 重接到 des
     const out = JSON.parse(r.stdout);
     assert.deepStrictEqual(out.prunedStages, ['test-unit', 'test-api', 'test-e2e']);
     const state = JSON.parse(fs.readFileSync(out.statePath, 'utf8'));
-    assert.deepStrictEqual(Object.keys(state.stages), ['test-scope', 'test-design', 'test-reporting']);
-    assert.deepStrictEqual(state.stages['test-reporting'].dependOn, ['test-design']);
+    assert.deepStrictEqual(Object.keys(state.stages), ['test-scope', 'test-design', 'reporting']);
+    assert.deepStrictEqual(state.stages.reporting.dependOn, ['test-design']);
   } finally {
     cleanup(sb);
   }
@@ -227,13 +229,20 @@ test('loadWorkflow 声明校验：when 缺 includes / startup 缺 mapToConfig �
   }
 });
 
-// ---------------------------------------------------------------- 新任务钩子（ctx 缺失硬失败）
+// ---------------------------------------------------------------- 执行任务钩子（松耦合回退）
 
-test('执行任务钩子：上游产物缺失 → assemble 抛错（不静默降级）', () => {
+test('执行任务钩子：test-design.md 缺失时松耦合回退且注入 workdir（不崩溃）', () => {
   const hook = require(path.join(REPO, 'atom-tasks', 'test-unit', 'test-unit.js'));
   const sbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ddo-hook-'));
   try {
-    assert.throws(() => hook.assemble({ phase: '01', statePath: path.join(sbDir, '.state.json'), sections: { preamble: '', instruction: 'x', extraCtx: '', rules: [] } }), /必需上下文缺失.*test-design\.md/);
+    const out = hook.assemble({
+      phase: '01',
+      state: { dirs: { projectRoot: sbDir, runDir: sbDir }, git: { mainBranch: 'main' } },
+      statePath: path.join(sbDir, '.state.json'),
+      sections: { preamble: '', instruction: 'x', extraCtx: '', rules: [] },
+    });
+    assert.match(out, /## Context: 工作目录/);
+    assert.match(out, /unitMode/);
   } finally {
     fs.rmSync(sbDir, { recursive: true, force: true });
   }

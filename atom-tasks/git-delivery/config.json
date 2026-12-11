@@ -1,0 +1,67 @@
+{
+  "name": "git-delivery",
+  "version": "1.0.0",
+  "category": "core",
+  "desc": "推送分支、按仓库规范创建 PR/MR，并在确认后可选清理 worktree",
+  "positioning": "负责对单仓库或多仓库执行干净提交校验、git push、按仓库自有模板创建 PR/MR 及确认后的可选 worktree 清理，并记录 delivery-info.md；不负责业务逻辑修改、不负责代码评审，严禁提交 .ddo/ 运行产物入库",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "核查无 .ddo/ 污染、推送分支、按配置与仓库模板创建 PR/MR 并写入 delivery-info.md",
+      "type": "action",
+      "output": "delivery-info.md"
+    },
+    {
+      "id": "02",
+      "summary": "交付确认与收尾门（已完成 / 未完成；确认完成后按 cleanupWorktree 清理 worktree）",
+      "type": "human",
+      "output": { "updates": ["delivery-info.md"] },
+      "gate": {
+        "options": [
+          { "name": "已完成", "desc": "确认推送与 PR/MR 交付无误，并按配置完成收尾（含可选 worktree 清理）", "action": "next --decision 已完成" },
+          { "name": "未完成", "desc": "交付仍需补充或单仓重试，保持在当前阶段处理后重新送审", "action": "in-phase" }
+        ]
+      }
+    }
+  ],
+  "configurable": [
+    {
+      "key": "mode",
+      "desc": "交付模式：pr（推送并创建 PR/MR，默认）| push-only（仅推送分支，如 Gerrit refs/for/*）",
+      "default": "pr"
+    },
+    {
+      "key": "baseBranch",
+      "desc": "目标基分支（留空时自动检测远端默认分支或沿用 state.git.mainBranch）",
+      "default": ""
+    },
+    {
+      "key": "draft",
+      "desc": "创建 PR/MR 时是否标记为 Draft（默认 false）",
+      "default": false
+    },
+    {
+      "key": "pushCommand",
+      "desc": "自定义推送命令模板（留空时默认 git push -u origin <branch>）",
+      "default": ""
+    },
+    {
+      "key": "prCommand",
+      "desc": "自定义创建 PR/MR 命令模板（留空时按 remote 主机选择 gh pr create 或提供手工链接）",
+      "default": ""
+    },
+    {
+      "key": "cleanupWorktree",
+      "desc": "是否在 02:human 确认「已完成」后自动调用引擎清理隔离 worktree（默认 false）",
+      "default": false
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "严禁将 .ddo/ 运行过程目录或文件暂存、提交或推送到业务仓库；推送前必须检查 git status --porcelain",
+      "目标仓库存在 PR/MR 模板时必须严格遵循仓库自有模板填写正文，绝不强行覆盖格式",
+      "严禁在 02:human 用户确认「已完成」之前提前删除任何 worktree；绝不自动删除本地分支、未合并分支或远程分支"
+    ]
+  }
+}

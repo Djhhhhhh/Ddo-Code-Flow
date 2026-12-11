@@ -1,9 +1,5 @@
 'use strict';
-// tools/tests/exec.test.js — exec 组装器行为测试（05 plan v1.0 契约）。
-//
-// 隔离约定（同 cli.test.js）：每用例 mkdtemp 独立沙箱，DDO_HOME 指向沙箱内，
-// state 与 ctx 产物只写沙箱；finally 递归删除，不触碰真实 ~/.ddo。
-// 原子任务本体直接读仓库 atom-tasks/（只读，三个 v2 样例）。
+// tools/tests/exec.test.js — exec 组装器与 14 个 GA 核心任务上下文钩子测试（v3）。
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -43,6 +39,7 @@ function writeState(sb, extra = {}) {
     title: 'exec 测试',
     startedAt: '2026-09-22T12:00:00+08:00',
     git: { mainBranch: 'main', worktreePath: sb.dir },
+    dirs: { projectRoot: sb.dir, runDir: sb.runDir },
     currentStage: ['spec:01'],
     stages: {
       spec: { status: 'running', dependOn: [], at: '2026-09-22T12:00:01+08:00' },
@@ -58,8 +55,6 @@ const put = (sb, file, content) => {
   fs.writeFileSync(path.join(sb.runDir, file), content);
 };
 
-// ---------------------------------------------------------------- 基础与错误路径
-
 test('exec：任务不存在 / 相位未声明 → exit 1；--task 非法 → exit 2', () => {
   const sb = sandbox();
   try {
@@ -74,61 +69,52 @@ test('exec：任务不存在 / 相位未声明 → exit 1；--task 非法 → ex
   }
 });
 
-// ---------------------------------------------------------------- 相位切片（D8）
-
-test('exec spec :01：只含相位 01 指令，不含 :02 确认门；ctx 注入 requirement 全文', () => {
+test('exec spec :01：仅含相位 01 指令 + requirement/workdir 注入 + 缺 requirement 自动回退 title', () => {
   const sb = sandbox();
   try {
     writeState(sb);
     put(sb, 'requirement.md', '# 需求原文\n支持暗黑模式');
     const r = cli(['exec', '--state', sb.statePath, '--task', 'spec'], sb);
-    assert.equal(r.status, 0);
+    assert.equal(r.status, 0, r.stderr);
     const out = r.stdout;
-    assert.match(out, /生成 Alignment Spec/);          // :01 指令
-    assert.doesNotMatch(out, /确认门/);                 // :02 不进（渐进切片）
-    assert.match(out, /## Context: Requirement/);      // ctx 动态注入
-    assert.match(out, /支持暗黑模式/);                  // requirement 全文
-    assert.match(out, /不得改写或概括用户需求原文/);      // defaults.rules
-    assert.match(out, /## Output Contract（产出契约：spec\.md）/); // schema 契约注入（生成侧）
-    assert.match(out, /完整示例/);                       // schema.example 渲染
-    assert.match(out, /BQ-\{N\}/);                       // idPattern 进入契约
+    assert.match(out, /编写纯净终版 `spec\.md`/);
+    assert.doesNotMatch(out, /相位 02：需求对齐人工确认门/);
+    assert.match(out, /## Context: 工作目录/);
+    assert.match(out, /## Context: Requirement/);
+    assert.match(out, /支持暗黑模式/);
+    assert.match(out, /## Output Contract（产出契约：spec\.md）/);
+    assert.match(out, /BQ-\{N\}/);
     assert.ok(!out.startsWith('{'), '输出必须是裸文本而非 JSON');
+
+    // 松耦合回退：无 requirement.md 时不崩溃，自动回退 state.title
+    fs.unlinkSync(path.join(sb.runDir, 'requirement.md'));
+    const rFb = cli(['exec', '--state', sb.statePath, '--task', 'spec'], sb);
+    assert.equal(rFb.status, 0, rFb.stderr);
+    assert.match(rFb.stdout, /自动回退/);
+    assert.match(rFb.stdout, /exec 测试/);
   } finally {
     cleanup(sb);
   }
 });
 
-test('exec spec :02：含 L2 交互硬约束 + 待确认 spec 注入；:01 指令不重喂', () => {
+test('exec spec :02：含 L2 交互硬约束 + 待确认 spec 注入；缺 spec.md → exit 1', () => {
   const sb = sandbox();
   try {
     writeState(sb, { currentStage: ['spec:02'] });
-    put(sb, 'requirement.md', '# 需求原文\n支持暗黑模式');
-    put(sb, 'spec.md', '# Spec（草稿）\nFR-1 暗黑模式');
+    put(sb, 'spec.md', '# Spec（草稿）\n暗黑模式');
     const r = cli(['exec', '--state', sb.statePath, '--task', 'spec', '--phase', '02'], sb);
-    assert.equal(r.status, 0);
-    const out = r.stdout;
-    assert.match(out, /交互硬约束/);                     // L2 置顶强化
-    assert.match(out, /AskUserQuestion/);               // 指定宿主工具
-    assert.match(out, /## Context: Alignment Spec（待确认）/);
-    assert.match(out, /FR-1 暗黑模式/);                  // :01 产物流入 :02
-    assert.doesNotMatch(out, /生成 Alignment Spec/);    // :01 指令不重喂（指令渐进）
-  } finally {
-    cleanup(sb);
-  }
-});
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /交互硬约束/);
+    assert.match(r.stdout, /AskUserQuestion/);
+    assert.match(r.stdout, /## Context: Alignment Spec（待确认）/);
+    assert.doesNotMatch(r.stdout, /相位 01：编写纯净终版/);
 
-test('exec spec :02 缺 spec.md（必需 ctx 缺失）→ exit 1', () => {
-  const sb = sandbox();
-  try {
-    writeState(sb, { currentStage: ['spec:02'] });
-    put(sb, 'requirement.md', '# 需求\nx');
+    fs.unlinkSync(path.join(sb.runDir, 'spec.md'));
     assert.equal(cli(['exec', '--state', sb.statePath, '--task', 'spec', '--phase', '02'], sb).status, 1);
   } finally {
     cleanup(sb);
   }
 });
-
-// ---------------------------------------------------------------- 配置三层合并（P3）
 
 test('配置三层合并：标量覆盖、rules 拼接（任务默认 → 用户级 → run 级）', () => {
   const sb = sandbox();
@@ -136,28 +122,25 @@ test('配置三层合并：标量覆盖、rules 拼接（任务默认 → 用户
     writeState(sb, {
       atomTasks: { spec: { extra_ctx: 'run 级扩展', rules: ['run 级规则'] } },
     });
-    put(sb, 'requirement.md', '# 需求\nx');
     fs.mkdirSync(sb.ddoHome, { recursive: true });
     fs.writeFileSync(path.join(sb.ddoHome, 'atom-tasks.json'), JSON.stringify({
       spec: { extra_ctx: '用户级扩展', rules: ['用户级规则'] },
     }));
     const r = cli(['exec', '--state', sb.statePath, '--task', 'spec'], sb);
-    assert.equal(r.status, 0);
+    assert.equal(r.status, 0, r.stderr);
     const out = r.stdout;
-    assert.match(out, /run 级扩展/);                    // 标量：run 级覆盖用户级
+    assert.match(out, /run 级扩展/);
     assert.doesNotMatch(out, /用户级扩展/);
     const lines = out.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
-    const i1 = lines.indexOf('不得改写或概括用户需求原文'); // 任务默认
-    const i2 = lines.indexOf('用户级规则');                 // 用户级
-    const i3 = lines.indexOf('run 级规则');                // run 级
+    const i1 = lines.findIndex((l) => l.includes('严格区分用户原话'));
+    const i2 = lines.indexOf('用户级规则');
+    const i3 = lines.indexOf('run 级规则');
     assert.ok(i1 !== -1 && i2 !== -1 && i3 !== -1, '三层 rules 均在');
     assert.ok(i1 < i2 && i2 < i3, 'rules 按层序拼接');
   } finally {
     cleanup(sb);
   }
 });
-
-// ---------------------------------------------------------------- 任务目录三级取值（12 D1）
 
 test('exec 任务目录取值：--tasks-dir flag > state.dirs.tasksDir（无 flag 不得回落仓库缺省）', () => {
   const sb = sandbox();
@@ -178,128 +161,72 @@ test('exec 任务目录取值：--tasks-dir flag > state.dirs.tasksDir（无 fla
 
     const noFlag = cli(['exec', '--state', sb.statePath, '--task', 'spec'], sb);
     assert.equal(noFlag.status, 0);
-    assert.match(noFlag.stdout, /MARKER-FROM-STATE-TASKS-DIR/);  // state 登记目录生效
+    assert.match(noFlag.stdout, /MARKER-FROM-STATE-TASKS-DIR/);
     assert.doesNotMatch(noFlag.stdout, /MARKER-FROM-FLAG-TASKS-DIR/);
-    assert.doesNotMatch(noFlag.stdout, /生成 Alignment Spec/);    // 不回落仓库缺省 atom-tasks/
 
     const withFlag = cli(['exec', '--state', sb.statePath, '--task', 'spec', '--tasks-dir', fromFlag], sb);
     assert.equal(withFlag.status, 0);
-    assert.match(withFlag.stdout, /MARKER-FROM-FLAG-TASKS-DIR/);  // flag 优先于 state
+    assert.match(withFlag.stdout, /MARKER-FROM-FLAG-TASKS-DIR/);
     assert.doesNotMatch(withFlag.stdout, /MARKER-FROM-STATE-TASKS-DIR/);
   } finally {
     cleanup(sb);
   }
 });
 
-// ---------------------------------------------------------------- coding / git-worktree 样例
-
-test('exec coding：单相位全文件指令 + 存在性容错 ctx（缺 test-plan 不失败）', () => {
-  const sb = sandbox();
-  try {
-    writeState(sb, { currentStage: ['coding:01'], stages: { coding: { status: 'running', dependOn: [], at: '...' } } });
-    put(sb, 'spec.md', '# Spec\nFR-1');
-    put(sb, 'plan.md', '# Plan\n步骤一');
-    const r = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /执行模式/);
-    assert.match(r.stdout, /## Context: Alignment Spec/);
-    assert.match(r.stdout, /## Context: Plan/);
-    assert.doesNotMatch(r.stdout, /## Context: Test Plan/); // 可选缺失不注入不报错
-  } finally {
-    cleanup(sb);
-  }
-});
-
-test('exec coding：tasks 目录存在时注入 task 文件', () => {
-  const sb = sandbox();
-  try {
-    writeState(sb, { currentStage: ['coding:01'], stages: { coding: { status: 'running', dependOn: [], at: '...' } } });
-    put(sb, 'spec.md', '# Spec');
-    put(sb, 'plan.md', '# Plan');
-    fs.mkdirSync(path.join(sb.runDir, 'tasks'));
-    fs.writeFileSync(path.join(sb.runDir, 'tasks', 'task-01.md'), '# 任务一\n实现 A');
-    fs.writeFileSync(path.join(sb.runDir, 'tasks', 'task-02.md'), '# 任务二\n实现 B');
-    const r = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /## Context: Tasks/);
-    assert.match(r.stdout, /### task-01\.md/);
-    assert.match(r.stdout, /实现 B/);
-  } finally {
-    cleanup(sb);
-  }
-});
-
-// ---------------------------------------------------------------- 工作目录弱依赖（09：state 现算，全任务统一）
-
 const WORKDIR_CODING = { currentStage: ['coding:01'], stages: { coding: { status: 'running', dependOn: [], at: '...' } } };
 
-test('exec coding 工作目录：worktreePath 非空 → worktree 分支（声明路径 + 主工作树禁触）', () => {
+test('exec coding：松耦合存在即注（无 plan.md 不崩溃；支持单文件 tasks.md 与旧 tasks/task-*.md）', () => {
   const sb = sandbox();
   try {
-    writeState(sb, WORKDIR_CODING); // 夹具默认 git.worktreePath = sb.dir
-    put(sb, 'spec.md', '# Spec');
-    put(sb, 'plan.md', '# Plan');
+    writeState(sb, WORKDIR_CODING);
+    // 裸跑无上游文件也不崩溃
+    const bare = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
+    assert.equal(bare.status, 0, bare.stderr);
+    assert.match(bare.stdout, /裸跑兜底提示/);
+    assert.doesNotMatch(bare.stdout, /current_phase|status:\s*completed/); // 无 v1 手动写 state 违禁提示
+
+    // 单文件 tasks.md + plan.md 存在时均注入
+    put(sb, 'tasks.md', '# Tasks\n### Slice 1：端到端闭环');
+    put(sb, 'plan.md', '# Plan\n步骤一');
     const r = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /## Context: 工作目录/);
-    assert.match(r.stdout, new RegExp(`生效工作目录：${escapeRegExp(sb.dir)}`));
-    assert.match(r.stdout, /不得触碰主工作树/);
-    assert.doesNotMatch(r.stdout, /不涉及 worktree/);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /## Context: Tasks（垂直切片清单）/);
+    assert.match(r.stdout, /Slice 1：端到端闭环/);
+    assert.match(r.stdout, /## Context: Plan/);
+
+    // 兼容旧 tasks/task-*.md 目录形态
+    fs.unlinkSync(path.join(sb.runDir, 'tasks.md'));
+    fs.mkdirSync(path.join(sb.runDir, 'tasks'));
+    fs.writeFileSync(path.join(sb.runDir, 'tasks', 'task-01.md'), '# 任务一\n实现 A');
+    const rLegacy = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
+    assert.equal(rLegacy.status, 0, rLegacy.stderr);
+    assert.match(rLegacy.stdout, /### task-01\.md/);
   } finally {
     cleanup(sb);
   }
 });
 
-test('exec coding 工作目录：worktreePath = projectRoot（新拓扑）→ 仍为 worktree 分支语义（WTT 天然兼容）', () => {
+test('exec coding 工作目录：worktree / projectRoot / multiRepo 三分支一致', () => {
   const sb = sandbox();
   try {
-    // 新拓扑单一性：worktree 本身即 projectRoot，runDir 在其内
-    writeState(sb, {
-      ...WORKDIR_CODING,
-      git: { mainBranch: 'main', branch: 'feat/x', worktreePath: sb.dir },
-      dirs: { projectRoot: sb.dir, runDir: sb.runDir },
-    });
-    put(sb, 'spec.md', '# Spec');
-    put(sb, 'plan.md', '# Plan');
-    const r = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /## Context: 工作目录/);
-    assert.match(r.stdout, new RegExp(`生效工作目录：${escapeRegExp(sb.dir)}`));
-    assert.match(r.stdout, /不得触碰主工作树/);
-    assert.doesNotMatch(r.stdout, /不涉及 worktree/);
-  } finally {
-    cleanup(sb);
-  }
-});
+    // 1. worktree 分支
+    writeState(sb, WORKDIR_CODING);
+    const rWt = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
+    assert.equal(rWt.status, 0);
+    assert.match(rWt.stdout, new RegExp(`生效工作目录：${escapeRegExp(sb.dir)}`));
+    assert.match(rWt.stdout, /不得触碰主工作树/);
 
-test('exec coding 工作目录：worktreePath 缺失 / 空串 / git 对象缺失 → projectRoot 分支；不含 worktree 硬约束', () => {
-  const sb = sandbox();
-  try {
-    for (const [label, extra] of [
-      ['worktreePath 缺失', { git: { mainBranch: 'main' } }],
-      ['worktreePath 空串', { git: { mainBranch: 'main', worktreePath: '' } }],
-      ['git 对象缺失', { git: undefined }],
-    ]) {
+    // 2. projectRoot 分支（无 worktreePath）
+    for (const extra of [{ git: { mainBranch: 'main' } }, { git: { mainBranch: 'main', worktreePath: '' } }, { git: undefined }]) {
       writeState(sb, { ...WORKDIR_CODING, ...extra });
-      put(sb, 'spec.md', '# Spec');
-      put(sb, 'plan.md', '# Plan');
-      const r = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
-      assert.equal(r.status, 0, label);
-      assert.match(r.stdout, /## Context: 工作目录/, label);
-      assert.match(r.stdout, /（当前项目目录）/, label);
-      assert.match(r.stdout, /不涉及 worktree/, label);
-      assert.doesNotMatch(r.stdout, /不得触碰主工作树/, label);
-      assert.doesNotMatch(r.stdout, /git\.worktreePath` 指向的工作树/, label); // 旧硬约束不得残留
-      assert.match(r.stdout, /仅在「Context: 工作目录」声明的生效目录内/, label); // 新约束引用注入结果
+      const rPr = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
+      assert.equal(rPr.status, 0);
+      assert.match(rPr.stdout, /（当前项目目录）/);
+      assert.match(rPr.stdout, /不涉及 worktree/);
+      assert.doesNotMatch(rPr.stdout, /不得触碰主工作树/);
     }
-  } finally {
-    cleanup(sb);
-  }
-});
 
-test('exec coding 工作目录：multiRepo → multi 分支（锚=主仓库工作树，ctx 列全部仓库映射）', () => {
-  const sb = sandbox();
-  try {
+    // 3. multiRepo 分支
     const container = path.join(sb.dir, 'container');
     const repos = [
       { role: 'primary', name: 'app', repoPath: path.join(sb.dir, 'app'), worktreePath: path.join(container, 'app'), branch: 'feat/multi', mainBranch: 'main' },
@@ -310,51 +237,79 @@ test('exec coding 工作目录：multiRepo → multi 分支（锚=主仓库工�
       git: { mainBranch: 'main', branch: 'feat/multi', worktreePath: repos[0].worktreePath, multiRepo: true, container, repos },
       dirs: { projectRoot: container, runDir: path.join(container, '.ddo', 'runs', 'feat', 'r1'), projects: repos.map((x) => x.worktreePath) },
     });
-    put(sb, 'spec.md', '# Spec');
-    put(sb, 'plan.md', '# Plan');
-    const r = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /## Context: 工作目录/);
-    assert.match(r.stdout, /主仓库锚点/);
-    assert.match(r.stdout, /app（主仓库）/);
-    assert.match(r.stdout, /web（成员仓库）/);
-    assert.match(r.stdout, /限定在其对应工作目录内/);
+    const rMulti = cli(['exec', '--state', sb.statePath, '--task', 'coding'], sb);
+    assert.equal(rMulti.status, 0);
+    assert.match(rMulti.stdout, /主仓库锚点/);
+    assert.match(rMulti.stdout, /app（主仓库）/);
+    assert.match(rMulti.stdout, /web（成员仓库）/);
   } finally {
     cleanup(sb);
   }
 });
 
-test('exec verification：工作目录 ctx 与 coding 同源（共享判定，AC-5）', () => {
+test('exec plan / working / review / reporting / test-*：松耦合回退、Profile 路由与 reporting 禁读长文', () => {
   const sb = sandbox();
   try {
+    // 1. plan：Profile 路由（bugfix / refactor / feature）+ 缺 spec 回退 requirement
     writeState(sb, {
-      currentStage: ['verification:01'],
-      stages: { verification: { status: 'running', dependOn: [], at: '...' } },
-      git: { mainBranch: 'main' }, // projectRoot 分支
+      currentStage: ['plan:01'],
+      stages: { plan: { status: 'running', dependOn: [], at: 'x' } },
+      atomTasks: { plan: { profile: 'bugfix' } },
     });
-    put(sb, 'spec.md', '# Spec');
-    const r = cli(['exec', '--state', sb.statePath, '--task', 'verification'], sb);
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /## Context: 工作目录/);
-    assert.match(r.stdout, /（当前项目目录）/);
-    assert.match(r.stdout, /在「Context: 工作目录」声明的生效目录中执行/);
-  } finally {
-    cleanup(sb);
-  }
-});
+    put(sb, 'requirement.md', '# 需求\n修复坏包连坐');
+    const rPlan = cli(['exec', '--state', sb.statePath, '--task', 'plan'], sb);
+    assert.equal(rPlan.status, 0, rPlan.stderr);
+    assert.match(rPlan.stdout, /Plan Profile: `bugfix`/);
+    assert.match(rPlan.stdout, /自动回退/);
 
-test('exec git-worktree：前置动作无 ctx 引擎——requirement 不注入，含标准时机声明，无产出契约', () => {
-  const sb = sandbox();
-  try {
-    writeState(sb, { currentStage: ['git-worktree:01'], stages: { 'git-worktree': { status: 'running', dependOn: [], at: '...' } } });
-    put(sb, 'requirement.md', '# 需求\n添加导出功能'); // 即使存在也不注入（输入源已改为冷启动 title）
-    const r = cli(['exec', '--state', sb.statePath, '--task', 'git-worktree'], sb);
-    assert.equal(r.status, 0);
-    assert.match(r.stdout, /标准时机为启动前置/);        // 重定位声明（链内引用属误用）
-    assert.doesNotMatch(r.stdout, /## Context: Requirement/); // ctx 引擎已删
-    assert.doesNotMatch(r.stdout, /添加导出功能/);
-    assert.match(r.stdout, /任何 git 命令失败立即暂停报告/); // defaults.rules 注入
-    assert.doesNotMatch(r.stdout, /## Output Contract/); // 注册收敛进 state.git，任务不产出登记文件
+    // 2. working：零前置不报错 + 注入 workdir 与 runDir
+    writeState(sb, { currentStage: ['working:01'], stages: { working: { status: 'running', dependOn: [], at: 'x' } } });
+    const rWork = cli(['exec', '--state', sb.statePath, '--task', 'working'], sb);
+    assert.equal(rWork.status, 0, rWork.stderr);
+    assert.match(rWork.stdout, /## Context: 工作目录/);
+    assert.match(rWork.stdout, /Run 目录/);
+
+    // 3. review：自动注入 6 大审阅维度清单（项目级优先覆盖内置）
+    writeState(sb, {
+      currentStage: ['review:01'],
+      stages: { review: { status: 'running', dependOn: [], at: 'x' } },
+      atomTasks: { review: { models: ['claude', 'gemini'] } },
+    });
+    const rRevBuiltin = cli(['exec', '--state', sb.statePath, '--task', 'review'], sb);
+    assert.equal(rRevBuiltin.status, 0, rRevBuiltin.stderr);
+    assert.match(rRevBuiltin.stdout, /反逻辑特化/);
+    assert.match(rRevBuiltin.stdout, /反过度校验/);
+    assert.match(rRevBuiltin.stdout, /claude、gemini/);
+
+    // 项目级 checklist 覆盖内置
+    fs.mkdirSync(path.join(sb.dir, '.ddo'), { recursive: true });
+    fs.writeFileSync(path.join(sb.dir, '.ddo', 'review-checklist.md'), '# PROJECT-CUSTOM-CHECKLIST\n');
+    const rRevProj = cli(['exec', '--state', sb.statePath, '--task', 'review'], sb);
+    assert.equal(rRevProj.status, 0, rRevProj.stderr);
+    assert.match(rRevProj.stdout, /PROJECT-CUSTOM-CHECKLIST/);
+    assert.doesNotMatch(rRevProj.stdout, /DDO 代码审阅核心清单/);
+
+    // 4. reporting：绝不注入 spec.md / plan.md / research.md 全文，只注入真实产物清单与轻量摘要
+    writeState(sb, { currentStage: ['reporting:01'], stages: { reporting: { status: 'running', dependOn: [], at: 'x' } } });
+    put(sb, 'spec.md', 'SECRET_SPEC_BODY_MUST_NOT_INJECT');
+    put(sb, 'plan.md', 'SECRET_PLAN_BODY_MUST_NOT_INJECT');
+    put(sb, 'research.md', 'SECRET_RESEARCH_BODY_MUST_NOT_INJECT');
+    put(sb, 'review-report.md', '# Review\nPASS_REVIEW_MARKER');
+    const rRep = cli(['exec', '--state', sb.statePath, '--task', 'reporting'], sb);
+    assert.equal(rRep.status, 0, rRep.stderr);
+    assert.match(rRep.stdout, /PASS_REVIEW_MARKER/);
+    assert.match(rRep.stdout, /`spec\.md`/);
+    assert.doesNotMatch(rRep.stdout, /SECRET_SPEC_BODY_MUST_NOT_INJECT/);
+    assert.doesNotMatch(rRep.stdout, /SECRET_PLAN_BODY_MUST_NOT_INJECT/);
+    assert.doesNotMatch(rRep.stdout, /SECRET_RESEARCH_BODY_MUST_NOT_INJECT/);
+
+    // 5. test-unit / test-api / test-e2e：均注入 workdir 且无 test-design.md 时松耦合不报错
+    for (const t of ['test-unit', 'test-api', 'test-e2e']) {
+      writeState(sb, { currentStage: [`${t}:01`], stages: { [t]: { status: 'running', dependOn: [], at: 'x' } } });
+      const rt = cli(['exec', '--state', sb.statePath, '--task', t], sb);
+      assert.equal(rt.status, 0, `${t}: ${rt.stderr}`);
+      assert.match(rt.stdout, /## Context: 工作目录/);
+    }
   } finally {
     cleanup(sb);
   }

@@ -187,27 +187,122 @@ test('向后兼容与生命周期分级：既有 ~/.ddo/{workflows,atom-tasks} �
     const start = cli(['run', 'start', '--title', '存量兼容', '--workflow', 'legacy-flow', '--project', sb.project], sb);
     assert.equal(start.status, 0, start.stderr);
 
-    // 2. 全量内置 atom-tasks 均有合法 category 且通过 schema 校验
+    // 2. 全量内置 atom-tasks 均为 core 且声明 positioning 并通过 schema 校验
     const builtinDir = path.join(ROOT, 'atom-tasks');
-    const validCategories = new Set(['core', 'hook', 'optional', 'deprecated']);
+    let count = 0;
     for (const d of fs.readdirSync(builtinDir).sort()) {
       const cfgPath = path.join(builtinDir, d, 'config.json');
       if (!fs.existsSync(cfgPath)) continue;
+      count++;
       const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-      assert.ok(validCategories.has(cfg.category), `内置任务 ${d} 缺少合法 category: ${cfg.category}`);
+      assert.equal(cfg.category, 'core', `内置任务 ${d} 应为 core: ${cfg.category}`);
+      assert.ok(typeof cfg.positioning === 'string' && cfg.positioning.trim().length > 0, `内置任务 ${d} 缺少 positioning`);
       assert.equal(validateTaskConfig(cfg, d), true);
     }
+    assert.equal(count, 14);
 
-    // 3. list tasks 返回 category 与 byCategory 分组
+    // 3. list tasks 返回 category=core 与 byCategory.core
     const lt = cli(['list', 'tasks'], sb);
     assert.equal(lt.status, 0, lt.stderr);
     const out = JSON.parse(lt.stdout);
-    assert.equal(out.tasks.find((t) => t.name === 'git-worktree').category, 'hook');
-    assert.equal(out.tasks.find((t) => t.name === 'cleanup-worktree').category, 'hook');
-    assert.equal(out.tasks.find((t) => t.name === 'create-pr').category, 'deprecated');
     assert.equal(out.tasks.find((t) => t.name === 'spec').category, 'core');
-    assert.ok(Array.isArray(out.byCategory.core) && out.byCategory.core.length > 0);
-    assert.ok(Array.isArray(out.byCategory.hook) && out.byCategory.hook.includes('git-worktree'));
+    assert.equal(out.tasks.find((t) => t.name === 'git-delivery').category, 'core');
+    assert.equal(out.byCategory.core.length, 14);
+    assert.equal(out.byCategory.hook, undefined);
+    assert.equal(out.byCategory.deprecated, undefined);
+  } finally {
+    fs.rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test('P1-1 回归：禁用高版本包（.disabled / disabled:true）与损坏 pack.json 不连坐 doctor/pack list/list workflows/run start，pack install 仍严检', () => {
+  const sb = sandbox();
+  try {
+    const packsDir = path.join(sb.ddoHome, 'packs');
+    fs.mkdirSync(packsDir, { recursive: true });
+
+    // 1. 禁用高版本包（.disabled 文件短路）
+    const disDot = makePack(packsDir, 'disabled-future-dot', { minEngineVersion: '99.0.0' });
+    fs.writeFileSync(path.join(disDot, '.disabled'), '');
+
+    // 2. 禁用高版本包（pack.json disabled: true 短路）
+    makePack(packsDir, 'disabled-future-json', { minEngineVersion: '99.0.0', disabled: true });
+
+    // 3. 损坏 pack.json（无 .disabled）
+    const brokenDir = path.join(packsDir, 'broken-pack');
+    fs.mkdirSync(brokenDir, { recursive: true });
+    fs.writeFileSync(path.join(brokenDir, 'pack.json'), '{not-valid-json');
+
+    // doctor / pack list / list workflows / run start 均 exit 0
+    const doc = cli(['doctor', '--project', sb.project], sb);
+    assert.equal(doc.status, 0, doc.stderr);
+    const docOut = JSON.parse(doc.stdout);
+    assert.ok(Array.isArray(docOut.invalidPacks) && docOut.invalidPacks.some((p) => p.dirName === 'broken-pack'));
+
+    const pl = cli(['pack', 'list'], sb);
+    assert.equal(pl.status, 0, pl.stderr);
+    const plOut = JSON.parse(pl.stdout);
+    assert.equal(plOut.packs.find((p) => p.name === 'disabled-future-dot').disabled, true);
+    assert.equal(plOut.packs.find((p) => p.name === 'disabled-future-json').disabled, true);
+    assert.equal(plOut.packs.find((p) => p.dirName === 'broken-pack').valid, false);
+
+    const lw = cli(['list', 'workflows'], sb);
+    assert.equal(lw.status, 0, lw.stderr);
+
+    const st = cli(['run', 'start', '--title', '坏包隔离冒烟', '--workflow', 'basic', '--project', sb.project], sb);
+    assert.equal(st.status, 0, st.stderr);
+
+    // pack install 对损坏/高版本包仍严格 fail-fast（exit 1）
+    const badSrc = makePack(sb.dir, 'future-strict', { minEngineVersion: '99.0.0' });
+    const insBad = cli(['pack', 'install', badSrc], sb);
+    assert.equal(insBad.status, 1);
+    assert.match(insBad.stderr, /要求引擎版本/);
+  } finally {
+    fs.rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test('P1-2 回归：pack install <targetDir> --force 同路径安装拦截且零数据丢失', () => {
+  const sb = sandbox();
+  try {
+    const src = makePack(sb.dir, 'self-guard', { workflows: { 'sg-flow': [{ task: 'requirement', dependOn: [] }] } });
+    const ins1 = cli(['pack', 'install', src, '--copy'], sb);
+    assert.equal(ins1.status, 0, ins1.stderr);
+    const installedDir = JSON.parse(ins1.stdout).targetDir;
+    const marker = path.join(installedDir, 'keep-me.txt');
+    fs.writeFileSync(marker, 'precious-data');
+
+    // 对已安装目标目录同路径执行 --force → exit 1 且文件完好无损
+    const selfForce = cli(['pack', 'install', installedDir, '--force'], sb);
+    assert.equal(selfForce.status, 1);
+    assert.match(selfForce.stderr, /禁止自删/);
+    assert.equal(fs.existsSync(marker), true, '同路径 --force 绝不可删除目标目录内文件');
+    assert.equal(fs.readFileSync(marker, 'utf8'), 'precious-data');
+  } finally {
+    fs.rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test('实验孵化包 packs/tasking：pack install / pack list / basic-tasked 启动与 task-decompose 组装闭环', () => {
+  const sb = sandbox();
+  try {
+    const taskingPackDir = path.join(ROOT, 'packs', 'tasking');
+    const ins = cli(['pack', 'install', taskingPackDir], sb);
+    assert.equal(ins.status, 0, ins.stderr);
+    const insOut = JSON.parse(ins.stdout);
+    assert.equal(insOut.name, 'tasking');
+    assert.deepEqual(insOut.tasks, ['task-decompose']);
+    assert.deepEqual(insOut.workflows, ['basic-tasked']);
+
+    const pl = JSON.parse(cli(['pack', 'list'], sb).stdout);
+    assert.ok(pl.packs.some((p) => p.name === 'tasking' && p.valid === true));
+
+    const start = cli(['run', 'start', '--title', '垂直切片测试', '--workflow', 'basic-tasked', '--project', sb.project], sb);
+    assert.equal(start.status, 0, start.stderr);
+    const state = JSON.parse(fs.readFileSync(JSON.parse(start.stdout).statePath, 'utf8'));
+    assert.ok('task-decompose' in state.stages);
+    assert.deepEqual(state.stages['task-decompose'].dependOn, ['plan']);
+    assert.deepEqual(state.stages.coding.dependOn, ['task-decompose']);
   } finally {
     fs.rmSync(sb.dir, { recursive: true, force: true });
   }
