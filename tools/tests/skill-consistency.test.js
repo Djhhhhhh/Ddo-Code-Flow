@@ -147,11 +147,12 @@ test('README.md、docs/README.en.md 与 eval/README.md 相对路径链接全部�
   }
 });
 
-test('根工程四件套与零运行时依赖红线', () => {
+test('根工程配置与零运行时依赖红线', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(Object.keys(pkg.dependencies || {}).length, 0, '根 package.json 不得声明第三方 runtime dependencies');
   assert.ok(fs.existsSync(path.join(ROOT, 'AGENTS.md')), '根目录应存在 AGENTS.md');
-  assert.ok(fs.existsSync(path.join(ROOT, 'CHANGELOG.md')), '根目录应存在 CHANGELOG.md');
+  assert.ok(fs.existsSync(path.join(ROOT, 'docs', 'CHANGELOG.md')), 'docs/ 目录应存在 CHANGELOG.md');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'CHANGELOG.md')), '根目录不应残留 CHANGELOG.md');
   const agentsLines = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8').trim().split('\n').length;
   assert.ok(agentsLines <= 120, `AGENTS.md 应保持精炼（≤ 120 行，当前 ${agentsLines} 行）`);
 });

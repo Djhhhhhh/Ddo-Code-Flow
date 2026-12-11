@@ -1,0 +1,34 @@
+# Changelog
+
+按版本记录用户与维护者可感知的重要能力、破坏性变更与关键修复（仅记版本级要点，实现细节见 Git 历史与 PR）。格式遵循 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)。
+
+## [Unreleased]
+
+- **破坏性变更**：内置工作流收口为 4 条正交预设（`basic`、`general`、`test`、`delivery`），内置原子任务精简重构为 14 个 GA 核心任务；实验孵化能力迁入 `packs/`（如 `packs/tasking/`）。
+- **新增**：引擎原生 worktree 生命周期（`run start --worktree` / `run finish --cleanup-worktree`）、Workflow Pack 扩展生态（`pack` 命令与规范）、环境诊断与回收（`doctor` / `gc`）及用户级启动与任务偏好配置。
+- **变更**：`tools/cli.js` 按域拆分模块化并解除循环依赖；观测插件收口为 `plugins/core` 单源复用 + `plugins/vscode` 适配器；`eval/bench` 评测工作流独立为可挂载 Pack 并沙箱隔离。
+- **变更**：仓库根目录精简——`CHANGELOG.md` 迁入 `docs/CHANGELOG.md` 并改用扁平版本要点格式。
+- **修复**：加固跨平台（macOS / Windows）文件锁、原子写入、严格态写入白名单、Pack 容错发现与发行包构建边界问题，补充双平台 CI 与 `.gitattributes` LF 锁定。
+
+## [2.2.1] - 2026-12-04
+
+- **新增**：支持本地源发现（`~/.ddo/{workflows,atom-tasks}`）与同名冲突 fail-fast 守卫；`eval/bench` 支持单臂评测与多平台报告能力。
+- **变更**：清理 Git 历史中的 `.ddo/` 过程产物并收紧 `.gitignore`。
+
+## [2.2.0] - 2026-11-15
+
+- **新增**：`.state.json` schema v2 规范化（A~F 分区、`.usage.jsonl` 追加日志与 `DDO_STATE_STRICT=1` 严格态写入守卫）及 `gate auto` 策略驱动自动确认门。
+- **新增**：VS Code 只读流水观测插件（三源聚合数据面与历史查询）、交互降级支持及介绍页移动端适配。
+
+## [2.1.0] - 2026-10-31
+
+- **新增**：嵌套子流程（`subflow start/close`）、交互式审核门闭环（`gate present/interact`）、依赖检查（`deps check`）、内置 `test` 分层测试工作流与多仓库 worktree 隔离。
+- **变更**：轻量化 `SKILL.md` 并建立 `SKILL.md` 与 CLI 命令面一致性测试。
+
+## [2.0.3] - 2026-09-30
+
+- **新增**：`guide` 统一启动检查、`run finish` 纯 Node ZIP 历史归档（`~/.ddo/history/`）及 `--ephemeral` 临时运行模式。
+
+## [2.0.0] - 2026-09-24
+
+- **新增**：Ddo-Code-Flow v2 确定性执行内核（`tools/cli.js`），支持 DAG 阶段编排、原子任务渐进式组装（`exec`）、输出契约校验（`validate`）与阶段回滚（`rollback`）。

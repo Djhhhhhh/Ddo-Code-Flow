@@ -224,9 +224,9 @@ worktree 生命周期由引擎原生承接：`run start --worktree <single|relea
 SKILL.md                         # 代理执行入口
 README.md                        # 用户与维护者说明（中文）
 AGENTS.md                        # 仓库开发与架构红线规范
-CHANGELOG.md                     # 版本演进记录
 package.json                     # 根工程脚本与发行清单（零运行时依赖）
 docs/README.en.md                # 英文版说明
+docs/CHANGELOG.md                # 版本演进记录（版本要点）
 docs/index.html                  # 项目介绍页（七屏交互导览）
 docs/header.svg                  # README 横幅
 docs/architecture.png            # 执行架构截图

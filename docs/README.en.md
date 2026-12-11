@@ -224,9 +224,9 @@ To add an atom task, create `prompt.md` (instructions) and `config.json` (config
 SKILL.md                         # agent execution entry
 README.md                        # user & maintainer guide (Chinese)
 AGENTS.md                        # repository engineering & architecture rules
-CHANGELOG.md                     # release & milestone changelog
 package.json                     # root scripts & package manifest (zero runtime deps)
 docs/README.en.md                # English edition
+docs/CHANGELOG.md                # release & milestone changelog
 docs/index.html                  # interactive project intro page (Chinese)
 docs/header.svg                  # README banner
 docs/architecture.png            # execution architecture snapshot

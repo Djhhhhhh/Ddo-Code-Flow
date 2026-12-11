@@ -20,7 +20,7 @@ Ddo-Code-Flow 是**显式调用的分阶段任务执行 Skill + 零依赖确定�
 | `packs/` | 实验孵化 Workflow Pack 层（如 `packs/tasking/`，按需通过 `pack install` 挂载试用） |
 | `plugins/` | 只读观测插件层（`plugins/core/` 唯一真相源，`plugins/vscode/` 扩展适配器） |
 | `eval/` | Dogfooding 归档、验证手册与 `eval/bench/` 模型评测编排器及 `ddo-pack/` |
-| `docs/` | 英文 README、Workflow Pack 规范、项目介绍页与架构图 |
+| `docs/` | 英文 README、版本演进记录（`CHANGELOG.md`）、Workflow Pack 规范、项目介绍页与架构图 |
 
 ## 能力分层治理与准入门槛
 
@@ -43,4 +43,4 @@ Ddo-Code-Flow 是**显式调用的分阶段任务执行 Skill + 零依赖确定�
 npm run test:all
 ```
 
-等价于依次执行 `npm run test:strict`（`DDO_STATE_STRICT=1`）、`npm run test:bench` 与 `npm run check:plugins`。修改 CLI 命令面或核心资产须同步更新 `README.md`、`docs/README.en.md`、`SKILL.md`、`tools/STATE-SPEC.md` 与 `CHANGELOG.md`，禁止提交 `.vsix` 或 `.ddo/` 运行产物。
+等价于依次执行 `npm run test:strict`（`DDO_STATE_STRICT=1`）、`npm run test:bench` 与 `npm run check:plugins`。修改 CLI 命令面或核心资产须同步更新 `README.md`、`docs/README.en.md`、`SKILL.md`、`tools/STATE-SPEC.md` 与 `docs/CHANGELOG.md`（仅记版本级要点），禁止提交 `.vsix` 或 `.ddo/` 运行产物。
