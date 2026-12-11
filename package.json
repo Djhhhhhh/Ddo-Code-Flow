@@ -1,6 +1,6 @@
 {
   "name": "ddo-code-flow",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "显式调用的分阶段任务执行 Skill 与零依赖确定性工作流引擎",
   "license": "MIT",
   "private": false,

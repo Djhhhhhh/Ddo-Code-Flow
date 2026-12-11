@@ -2,12 +2,12 @@
 
 按版本记录用户与维护者可感知的重要能力、破坏性变更与关键修复（仅记版本级要点，实现细节见 Git 历史与 PR）。格式遵循 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased]
+## [2.3.0] - 2026-12-12
 
 - **破坏性变更**：内置工作流收口为 4 条正交预设（`basic`、`general`、`test`、`delivery`），内置原子任务精简重构为 14 个 GA 核心任务；实验孵化能力迁入 `packs/`（如 `packs/tasking/`）。
 - **新增**：引擎原生 worktree 生命周期（`run start --worktree` / `run finish --cleanup-worktree`）、Workflow Pack 扩展生态（`pack` 命令与规范）、环境诊断与回收（`doctor` / `gc`）及用户级启动与任务偏好配置。
 - **变更**：`tools/cli.js` 按域拆分模块化并解除循环依赖；观测插件收口为 `plugins/core` 单源复用 + `plugins/vscode` 适配器；`eval/bench` 评测工作流独立为可挂载 Pack 并沙箱隔离。
-- **变更**：仓库根目录精简——`CHANGELOG.md` 迁入 `docs/CHANGELOG.md` 并改用扁平版本要点格式。
+- **变更**：仓库根目录精简——`CHANGELOG.md` 迁入 `docs/CHANGELOG.md` 并改用扁平版本要点格式；重构精简 `README.md` / `docs/README.en.md` 与 `docs/index.html`（Three.js 3D DAG 背景与移动端 `100svh` 原生交互体验）并更新 `docs/architecture.png`。
 - **修复**：加固跨平台（macOS / Windows）文件锁、原子写入、严格态写入白名单、Pack 容错发现与发行包构建边界问题，补充双平台 CI 与 `.gitattributes` LF 锁定。
 
 ## [2.2.1] - 2026-12-04
