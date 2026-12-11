@@ -23,6 +23,25 @@
       "minLength": 1,
       "description": "任务一句话描述（10）：注册表数据源，list tasks 呈现；与 prompt.md 首部引言保持同义"
     },
+    "positioning": {
+      "type": "string",
+      "minLength": 1,
+      "description": "任务显式定位与边界声明：一句话明确负责什么与不做什么，与同目录 prompt.md 顶部引言同源"
+    },
+    "category": {
+      "enum": [
+        "core",
+        "hook",
+        "optional",
+        "deprecated"
+      ],
+      "description": "原子任务生命周期分级：core（通用核心积木）/ hook（前置与收尾钩子）/ optional（可选扩展）/ deprecated（已弃用）"
+    },
+    "validator": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+\\.js$",
+      "description": "可选语义校验钩子脚本名（相对任务目录，缺省探测同目录 validate.js）：导出 ({ runDir, projectRoot, state, phase, files }) => ({ ok, errors, warnings })"
+    },
     "phases": {
       "type": "array",
       "minItems": 1,

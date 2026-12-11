@@ -1,199 +1,49 @@
 {
-  "description": "详细技术 Plan 输出规范；支持 single 和 split 两种文档模式，并可派生简化归档文档。",
+  "description": "plan.md — 4 大公共骨架的工程详细技术方案（按 Scenario Profile 展开子节）",
   "outputFormat": "markdown",
   "document": {
-    "title": "{{ 项目名称 }} 技术 Plan",
-    "titleFormat": "占位符",
-    "description": "以仓库事实、技术决策和实现契约指导 Test-Planning、Tasking、Coding、Verification 与 Review。",
-    "separators": true
+    "title": "{{ 方案主题 }}（Plan）",
+    "titleFormat": "占位符"
   },
   "sections": [
     {
-      "heading": "执行摘要",
+      "heading": "一、背景与设计目标",
       "level": 2,
       "required": true,
       "format": "prose",
-      "description": "说明目标、范围、关键结论、文档模式和 revision。"
+      "extensible": true,
+      "description": "说明现状/问题背景、本次设计目标、关键事实源与复用/不新增边界"
     },
     {
-      "heading": "范围与非目标",
+      "heading": "二、整体架构与核心流程",
       "level": 2,
       "required": true,
-      "format": "table",
-      "columns": [
-        "事项",
-        "说明",
-        "AI 索引"
-      ],
-      "description": "只覆盖当前仓库/服务和直接依赖；不写人员、排期或无关服务内部设计。"
+      "format": "prose",
+      "extensible": true,
+      "description": "Mermaid 架构图/时序图、异常路径处理表，以及真实做过权衡时的方案对比（无候选则省）"
     },
     {
-      "heading": "现有设计与复用基线",
+      "heading": "三、详细设计",
       "level": 2,
       "required": true,
-      "format": "table",
-      "columns": [
-        "能力",
-        "文件路径",
-        "符号",
-        "证据类型",
-        "采用方式",
-        "适用边界",
-        "AI 索引"
-      ],
-      "description": "证据类型仅允许 Repository Fact / Assumption；采用方式仅允许 复用现有实现 / 扩展现有实现 / 新增实现 / 不适用。"
+      "format": "prose",
+      "extensible": true,
+      "description": "按当前 Scenario Profile（feature/bugfix/refactor）展开适用的接口、数据结构、算法、错误码、根因修复或迁移回滚契约；不适用子节直接省略"
     },
     {
-      "heading": "整体架构与流程",
+      "heading": "四、文件变更与验证锚点",
       "level": 2,
       "required": true,
-      "format": "group",
-      "description": "仅描述当前改动直接相关的参与方、边界和主/异常流程；正式图使用 Mermaid flowchart 语法。"
-    },
-    {
-      "heading": "技术选型与方案对比",
-      "level": 2,
-      "required": true,
-      "format": "table",
-      "columns": [
-        "方案",
-        "来源",
-        "仓库适配性",
-        "代价与风险",
-        "状态",
-        "结论",
-        "AI 索引"
-      ],
-      "description": "只比较真实候选，不强制凑方案数量。候选来源仅限 初始 Plan / 用户修改；状态取 candidate / accepted / rejected / superseded。"
-    },
-    {
-      "heading": "数据模型设计",
-      "level": 2,
-      "required": true,
-      "format": "group",
-      "subsections": [
-        {
-          "heading": "实体与字段",
-          "level": 3,
-          "required": true,
-          "format": "prose"
-        },
-        {
-          "heading": "schema 与 DDL（如适用）",
-          "level": 3,
-          "required": true,
-          "format": "prose"
-        },
-        {
-          "heading": "状态与不变量",
-          "level": 3,
-          "required": true,
-          "format": "prose"
-        },
-        {
-          "heading": "迁移、兼容与回滚",
-          "level": 3,
-          "required": true,
-          "format": "prose"
-        }
-      ]
-    },
-    {
-      "heading": "API 接口设计",
-      "level": 2,
-      "required": true,
-      "format": "table",
-      "columns": [
-        "接口/入口",
-        "请求",
-        "响应",
-        "错误与幂等",
-        "复用标准",
-        "实现职责",
-        "AI 索引"
-      ]
-    },
-    {
-      "heading": "算法设计",
-      "level": 2,
-      "required": true,
-      "format": "group",
-      "description": "仅对非平凡逻辑说明输入、输出、不变量、步骤、复杂度和边界；不得提供逐行实现。"
-    },
-    {
-      "heading": "文件变更计划",
-      "level": 2,
-      "required": true,
-      "format": "table",
-      "columns": [
-        "文件/目录",
-        "变更职责",
-        "复用或依赖",
-        "AI 索引"
-      ]
-    },
-    {
-      "heading": "兼容、稳定性与回滚",
-      "level": 2,
-      "required": true,
-      "format": "table",
-      "columns": [
-        "关注点",
-        "适用性",
-        "设计/理由",
-        "回滚信号",
-        "AI 索引"
-      ]
-    },
-    {
-      "heading": "Verification Anchor",
-      "level": 2,
-      "required": true,
-      "format": "table",
-      "columns": [
-        "需验证契约",
-        "可观察结果",
-        "证据位置",
-        "AI 索引"
-      ],
-      "description": "只交付验证锚点，不生成测试用例或 test-plan。"
-    },
-    {
-      "heading": "开放问题与 Spec 对应",
-      "level": 2,
-      "required": true,
-      "format": "table",
-      "columns": [
-        "问题",
-        "确定答案或阻塞原因",
-        "解决位置",
-        "AI 索引"
-      ]
-    },
-    {
-      "heading": "风险与下游交接",
-      "level": 2,
-      "required": true,
-      "format": "group",
-      "description": "说明风险、缓解、Tasking/Coding 读取范围和事实失效处理。"
-    },
-    {
-      "heading": "用户确认",
-      "level": 2,
-      "required": true,
-      "format": "list",
-      "description": "固定指令集：同意 / 修改：<反馈> / 提问：<问题> / 归档 / 归档：<模板名>。"
+      "format": "prose",
+      "extensible": true,
+      "description": "文件变更表（文件路径/变更类型/变更职责）与可观察验证锚点"
     }
   ],
   "rules": [
-    "数据模型设计必须位于 API 接口设计之前，API 接口设计必须位于算法设计之前",
-    "FR/AC/DEC/Q 等 AI 索引不得作为表格第一列，人类可读信息在前、AI 索引置于表格末列或段落尾部",
-    "所有正式图使用 Mermaid 流程图语法",
-    "Plan 不承担完整测试计划职责",
-    "不得新增 Plan 专属验证脚本",
-    "文档模式：草稿字符数（normalized LF Unicode code point）≤ split 阈值（默认 12000，最小 4000）时为 single 模式——plan.md 包含完整详细 Plan，不创建 plans/，不得把旧分册标记为 current；超过阈值时为 split 模式——plan.md 是稳定入口和唯一确认入口，分册置于 plans/ 并按 plans/NN-<语义slug>.md 命名，按语义拆分且不切断 Markdown 表格、Mermaid、Decision、接口、schema 或 DDL 契约，旧 revision 分册必须移出 current 集合或标记 stale",
-    "split 模式下入口文档必须含 Parts Manifest 表（列：#、文档、职责、字符数、状态、AI 索引），列出全部 current 分册、职责、字符数和 revision；current/stale 为状态标记",
-    "归档指令：归档 仅列出可用模板名不产出文档；归档：<模板名> 只在 atom-tasks/plan/references/ 内按文件名精确解析（拒绝目录段、通配符与穿越路径），产出 tech-design.md 并在产物中记录模板名与 Plan revision；模板内容只读；归档不驱动下游，Plan revision 变化后归档文档视为 stale",
-    "静态校验仅覆盖 Markdown 与 Mermaid 结构，每 revision 至多执行 1 次，失败不自动重试、不自动重载上下文（失败类型：content_error / checker_execution_error）"
-  ]
+    "子节严格按当前 Scenario Profile 适用性展开，不适用直接省略，严禁为凑结构填写「无」或 N/A",
+    "涉及接口新增或变更时须遵守 feature Profile 完整接口设计标准（路由/鉴权/业务码、6 列请求表、4 列响应表与完整 http/json 示例）",
+    "默认单文件 plan.md；超长自愿拆分子文档至 plans/NN-<语义名>.md 并显式链接，不再强制字数阈值",
+    "文档仅保留纯净终版，不写 revision、修订摘要、确认记录或末尾确认菜单模板"
+  ],
+  "example": "# 用户主题偏好同步技术方案（Plan）\n\n## 一、背景与设计目标\n- **现状与目标**：当前主题仅存 `localStorage`，换设备丢失；本次新增服务端偏好读写，支持多端同步且离线可用。\n- **关键事实源**：服务端 `user_preferences` 表为跨端权威事实源；本地 `localStorage[\"app.theme\"]` 为首屏本地缓存。\n- **复用与边界**：复用 `/api/v1/user/*` 路由前缀与 JWT 鉴权中间件；不新增独立微服务。\n\n## 二、整体架构与核心流程\n```mermaid\nflowchart LR\n  UI[ThemeToggle] --> Hook[useTheme]\n  Hook --> API[\"/api/v1/user/preferences\"]\n  API --> DB[(user_preferences)]\n```\n\n## 三、详细设计\n### 3.1 接口设计\n> 路由前缀：`/api/v1/user`｜鉴权：Bearer JWT｜业务码位于信封 `code` 字段。\n\n#### 3.1.1 更新用户偏好（新增）\n**API**：`PUT /api/v1/user/preferences`\n**用途**：创建或覆盖当前登录用户的主题偏好。\n\n## 四、文件变更与验证锚点\n| 文件路径 | 变更类型 | 变更职责 |\n|---|---|---|\n| `src/routes/userPreferences.ts` | 新增 | `GET/PUT /api/v1/user/preferences` 路由与校验 |\n- **验证锚点**：① `PUT` 幂等覆盖与非法枚举返回 `40001`；② 离线切换本地生效不报错。"
 }

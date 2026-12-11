@@ -1,0 +1,30 @@
+{
+  "description": "tasks.md — 全局共享契约锚定的垂直能力切片清单（单文件）",
+  "outputFormat": "markdown",
+  "document": {
+    "title": "垂直能力切片清单（Tasks）",
+    "titleFormat": "固定文本"
+  },
+  "sections": [
+    {
+      "heading": "全局共享契约（跨切片不可破坏）",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "锁定所有切片共同遵守的不变契约（接口签名、数据结构/Schema、公共错误码、共享常量路径）"
+    },
+    {
+      "heading": "切片列表",
+      "level": 2,
+      "required": true,
+      "format": "prose",
+      "extensible": true,
+      "description": "按 ### Slice N：<名称> 组织，每片写明前置依赖（如有）、目标、涉及文件与独立验收标准"
+    }
+  ],
+  "rules": [
+    "统一输出单文件 tasks.md，绝不拆分成 tasks/task-01.md 等多文件碎片",
+    "按端到端可独立编译与验证的垂直能力切片划分，禁止按文件数量上限机械切分"
+  ],
+  "example": "# 垂直能力切片清单（Tasks）\n\n> 来源方案：[plan.md](./plan.md)｜切片总数：2\n\n## 全局共享契约（跨切片不可破坏）\n- **API 契约**：`PUT /api/v1/user/preferences`（成功 `code: 0`，非法枚举 `code: 40001`）。\n\n## 切片列表\n\n### Slice 1：服务端偏好持久化与接口闭环\n- **目标**：打通迁移、服务 UPSERT 与路由。\n- **涉及文件**：`server/services/preference.ts`、`server/routes/user.ts`\n- **独立验收标准**：`npx vitest run server/services/__tests__/preference.test.ts` 全部通过。"
+}

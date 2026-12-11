@@ -1,10 +1,9 @@
 {
-  "description": "test-scope.md（测试范围确认文档）的结构规范：范围来源、范围条目（不多也不少）、确认记录",
+  "description": "test-scope.md — 本次测试变更范围与风险关注点清单",
   "outputFormat": "markdown",
   "document": {
-    "title": "测试范围确认",
-    "titleFormat": "固定文本",
-    "separators": true
+    "title": "测试范围：{{ 主题 }}（Test Scope）",
+    "titleFormat": "占位符"
   },
   "sections": [
     {
@@ -12,26 +11,19 @@
       "level": 2,
       "required": true,
       "format": "list",
-      "description": "来源类型与定位：用户输入（含原文）或既有 run（runId + statePath）；多份候选时的选定过程"
+      "description": "说明触发模式（subflow 继承父 Run 或独立运行）、生效工作区/分支与事实依据（变更文件/上游文档）"
     },
     {
       "heading": "范围条目",
       "level": 2,
       "required": true,
       "format": "list",
-      "description": "目标 / 阶段 / 关联代码变更，或用户输入范围条目；逐项列出，与设定内容严格一致"
-    },
-    {
-      "heading": "确认记录",
-      "level": 2,
-      "required": true,
-      "format": "text",
-      "description": "来源问询与用户回答摘要（含选择时间点）"
+      "description": "按模块或功能逐条列出本次需覆盖的测试范围、涉及变更文件、重点关注风险及明确不在本次范围的边界"
     }
   ],
   "rules": [
-    "范围条目必须与所设定范围严格一致：无缺失项、无自行新增项（不多也不少）",
-    ".state.json 来源时范围条目须含目标、阶段、关联代码变更三类；变更不可得时如实标注，不得编造"
+    "单相位产出纯净终版 test-scope.md，不写确认记录、revision 或确认菜单模板",
+    "所有变更文件路径与关注点必须基于真实工作区与上游文档，不虚构模块"
   ],
-  "example": "# 测试范围确认\n\n## 范围来源\n\n- 类型：既有 run 的 .state.json\n- runId：20261013-225913-4df9\n- statePath：/path/to/.ddo/runs/feat/20261013-225913-4df9/.state.json\n\n## 范围条目\n\n- 目标：新增测试工作流与原子任务依赖检查能力\n- 阶段：requirement（done）→ spec（done）→ plan（done）→ coding（running）→ reporting（pending）\n- 关联代码变更：tools/cli.js、tools/lib/workflow.js、atom-tasks/_schema/task-config.schema.json、workflows/test.json\n\n## 确认记录\n\n2026-10-13 问询来源（用户输入 / 选定 run），用户选定上述 run 作为范围来源。"
+  "example": "# 测试范围：用户主题偏好同步（Test Scope）\n\n## 范围来源\n- **触发模式**：`subflow`（自动继承父 Run `20261211-101500-a1b2`）\n- **生效工作区**：`/path/to/app-web`（分支 `feat/user-theme-sync`）\n- **事实依据**：父 Run `plan.md`、`git diff --name-only`（5 个变更文件）\n\n## 范围条目\n1. **后端偏好读写服务与持久化**（变更：`server/services/preference.ts`、`server/routes/user.ts`）\n   - 关注点：JWT 鉴权校验、非法枚举值拦截（`40001`）、幂等 UPSERT 行为。\n2. **不在本次范围**：登录注册流程、其他用户资料字段。"
 }

@@ -355,3 +355,54 @@ test('status：子流程可观察（无 subflows → 不带字段不报错；有
     cleanup(sb);
   }
 });
+
+test('test-scope subflow 回归：自动读取 state.subflow.parentStatePath 继承父 run title、workdir、git diff 与 plan.md', () => {
+  const sb = sandbox();
+  try {
+    const repo = path.join(sb.dir, 'parent-repo');
+    fs.mkdirSync(repo, { recursive: true });
+    spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+    spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo });
+    spawnSync('git', ['config', 'user.name', 'Test'], { cwd: repo });
+    fs.writeFileSync(path.join(repo, 'index.js'), 'module.exports = 1;\n');
+    spawnSync('git', ['add', '.'], { cwd: repo });
+    spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: repo });
+    // 在父工作区制造真实未提交变更
+    fs.writeFileSync(path.join(repo, 'index.js'), 'module.exports = 2;\n');
+
+    const pRunDir = path.join(repo, '.ddo', 'runs', 'feat', 'parent-run');
+    const pStatePath = path.join(pRunDir, '.state.json');
+    writeState(pStatePath, {
+      runId: '20261211-100000-par1',
+      title: '父任务：用户偏好同步',
+      startedAt: ISO,
+      git: { mainBranch: 'main' },
+      dirs: { projectRoot: repo, runDir: pRunDir, tasksDir: REPO_ATOM_TASKS },
+      currentStage: ['coding:01'],
+      stages: {
+        coding: { status: 'running', dependOn: [], at: ISO },
+      },
+      atomTasks: {},
+    });
+    fs.writeFileSync(path.join(pRunDir, 'plan.md'), '# 用户偏好同步技术方案\n## 一、背景与设计目标\n- 支持跨端主题同步。\n');
+
+    const sfStart = cli([
+      'subflow', 'start',
+      '--state', pStatePath,
+      '--at', 'coding',
+      '--workflow', 'test',
+      '--title', '子测试流程',
+    ], sb);
+    assert.strictEqual(sfStart.status, 0, sfStart.stderr);
+    const childStatePath = JSON.parse(sfStart.stdout).statePath;
+
+    const ex = cli(['exec', '--state', childStatePath, '--task', 'test-scope'], sb);
+    assert.strictEqual(ex.status, 0, ex.stderr);
+    assert.match(ex.stdout, /Subflow 父 Run 继承信息/);
+    assert.match(ex.stdout, /父任务：用户偏好同步/);
+    assert.match(ex.stdout, /index\.js/);
+    assert.match(ex.stdout, /支持跨端主题同步/);
+  } finally {
+    cleanup(sb);
+  }
+});

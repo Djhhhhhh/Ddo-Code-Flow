@@ -9,9 +9,9 @@
 const fs = require('fs');
 const path = require('path');
 const { readState, writeState, assertState } = require('./state');
-const { expandStages, pruneStages, activateStarts } = require('./workflow');
+const { expandStages, pruneStages, activateStarts, loadWorkflowMerged } = require('./workflow');
 const { applyConfigOverrides } = require('./assemble');
-const { readTaskConfig, loadWorkflowMerged } = require('./sources');
+const { readTaskConfig } = require('./sources');
 const journal = require('./journal');
 
 const MAX_DEPTH = 3; // 总深度：父=1，子=2，孙=3（含顶层数法，spec 解释表）

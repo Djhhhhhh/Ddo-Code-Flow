@@ -69,34 +69,31 @@ test('五问定版：questions 顺序 goal → worktree → mode → type → ho
   }
 });
 
-test('worktree 问：缺省标注与 note 源自 git-worktree configurable（--tasks-dir 定制传导）', () => {
+test('worktree 问：由引擎原生 WORKTREE_MODES 驱动，引导 run start --worktree <mode>', () => {
   const sb = sandbox();
   try {
-    writeWorktreeConfig(sb, 'single'); // 定制缺省 single + 定制文案
-    const r = cli(['guide', '--tasks-dir', sb.tasks], sb);
+    const r = cli(['guide'], sb);
     assert.equal(r.status, 0, r.stderr);
     const wt = JSON.parse(r.stdout).questions[1];
-    assert.equal(wt.note, 'worktree 场景（沙箱定制文案）'); // 机制说明引用 config desc
-    const single = wt.options.find((o) => o.name === 'single');
+    assert.match(wt.note, /run start --worktree/);
+    assert.deepStrictEqual(wt.options.map((o) => o.name), ['none', 'single', 'release-dev', 'multi']);
     const none = wt.options.find((o) => o.name === 'none');
-    assert.ok(single.desc.includes('（缺省）')); // default=single 传导为缺省标注
-    assert.ok(!none.desc.includes('（缺省）'));
+    assert.ok(none.desc.includes('（缺省）'));
   } finally {
     cleanup(sb);
   }
 });
 
-test('worktree config 不可读 → 固定文案兜底，不阻断引导', () => {
+test('自定义空 --tasks-dir 下 worktree 问仍由引擎原生常驻驱动，不依赖外部任务 config', () => {
   const sb = sandbox();
   try {
-    // --tasks-dir 指向无 git-worktree config 的目录
     fs.mkdirSync(sb.tasks, { recursive: true });
     const r = cli(['guide', '--tasks-dir', sb.tasks], sb);
     assert.equal(r.status, 0, r.stderr);
     const wt = JSON.parse(r.stdout).questions[1];
     assert.deepStrictEqual(wt.options.map((o) => o.name), ['none', 'single', 'release-dev', 'multi']);
-    assert.ok(wt.options[0].desc.includes('（缺省）')); // 兜底缺省 none
-    assert.ok(!wt.note); // 无 config 说明则省略 note
+    assert.ok(wt.options[0].desc.includes('（缺省）'));
+    assert.match(wt.note, /run start --worktree/);
   } finally {
     cleanup(sb);
   }

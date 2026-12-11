@@ -108,10 +108,10 @@ test('next：spec:01 → :02（相位内推进，human 相位置 waiting-human +
     assert.deepStrictEqual(out.openedGates, [{
       stage: 'spec', phase: '02',
       options: [
-        { name: '同意', desc: '批准当前 spec（仅当不存在未解决 BQ），本相位完成', action: 'next --decision 同意' },
-        { name: '驳回', desc: '回滚 spec 阶段，按意见回到相位 01 重新生成', action: 'rollback --stage spec' },
-        { name: '修改', desc: '把反馈作为新的需求证据更新受影响条目，展示变化摘要后重新送审', action: 'in-phase' },
-        { name: '提问', desc: '只读答疑，不修改 spec、不改变任何 ID 与确认状态', action: 'in-phase' },
+        { name: '同意', desc: '确认需求与验收边界无误（无未解 BQ），放行下一阶段', action: 'next --decision 同意' },
+        { name: '修改', desc: '按用户反馈修订 spec.md 后重新送审', action: 'in-phase' },
+        { name: '提问', desc: '只读答疑，不修改 spec.md 与确认状态', action: 'in-phase' },
+        { name: '驳回', desc: '回滚 spec 阶段重新对齐需求', action: 'rollback --stage spec' },
       ],
     }]);
     assert.deepStrictEqual(out.closedGates, []);

@@ -1,0 +1,31 @@
+{
+  "description": "delivery-info.md — 单仓库与多仓库统一 Git 交付与收尾记录",
+  "outputFormat": "markdown",
+  "document": {
+    "title": "Git 交付记录（Delivery Info）",
+    "titleFormat": "固定文本"
+  },
+  "sections": [
+    {
+      "heading": "交付对象与结果",
+      "level": 2,
+      "required": true,
+      "format": "table",
+      "columns": ["仓库", "分支 → 基分支", "推送结果", "PR / MR 链接", "使用模板", "状态"],
+      "description": "逐仓库列出分支、推送结果、PR/MR 链接（push-only 或无改动填 -）、采用模板与状态，并显式声明 .ddo/ 污染检查结果"
+    },
+    {
+      "heading": "收尾状态",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "记录人工确认状态与 Worktree 清理状态（仅在 02:human 确认已完成且 cleanupWorktree=true 时执行清理）"
+    }
+  ],
+  "rules": [
+    "必须包含 .ddo/ 污染检查结论，确认待推送提交中不含任何 .ddo/ 路径",
+    "多仓库模式下无新增提交的仓库标 skipped，绝不创建空 PR",
+    "文档仅保留纯净终版，不写 revision 或确认菜单模板"
+  ],
+  "example": "# Git 交付记录（Delivery Info）\n\n> 模式：`pr`｜Draft：`false`｜清理 Worktree：`true`\n\n## 交付对象与结果\n| 仓库 | 分支 → 基分支 | 推送结果 | PR / MR 链接 | 使用模板 | 状态 |\n|---|---|---|---|---|---|\n| `Ddo-Code-Flow` | `feat/issue-105-cleanup` → `main` | 已推送（`26cae009`） | https://github.com/Djhhhhhh/Ddo-Code-Flow/pull/108 | `.github/pull_request_template.md` | 已创建 |\n\n- **`.ddo/` 污染检查**：已确认待推送提交中不含任何 `.ddo/` 路径。\n\n## 收尾状态\n- **人工确认**：待 `02:human` 确认\n- **Worktree 清理**：待确认后按配置执行"
+}

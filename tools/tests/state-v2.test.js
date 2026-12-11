@@ -18,6 +18,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { WRITER_ALLOWLIST, strictViolations } = require('../lib/state');
+const { readZipEntries } = require('./_helpers');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 
@@ -107,6 +108,7 @@ test('WRITER_ALLOWLIST 快照断言（§4.4 表同源）+ strictViolations 行�
     'run start':      ['*create*'],
     'next':           ['currentStage', 'stages', 'artifacts'],
     'gate present':   ['stages.*.gate.presentedAt', 'stages.*.gate'],
+    'gate auto':      ['stages.*.gate.presentedAt', 'stages.*.gate.lastInteractedAt', 'currentStage', 'stages', 'artifacts'],
     'gate interact':  ['stages.*.gate.lastInteractedAt'],
     'rollback':       ['currentStage', 'stages', 'artifacts'],
     'subflow start':  ['*create*child*', 'subflows'],
@@ -226,8 +228,8 @@ test('dogfood SOP：v2 字段→登记→呈现→交互→决议→收尾，V-1
     assert.deepEqual(readBack(sb).currentStage, []);
     const zipPath = path.join(sb.ddoHome, 'history', `${started.runId}.zip`);
     assert.ok(fs.existsSync(zipPath));
-    const listing = spawnSync('unzip', ['-l', zipPath], { encoding: 'utf8' });
-    assert.match(listing.stdout, /\.usage\.jsonl/); // 日志随 runDir 进归档
+    const zipEntries = readZipEntries(zipPath);
+    assert.ok(zipEntries.has('.usage.jsonl'), '日志随 runDir 进归档');
     const runs = fs.readFileSync(path.join(sb.ddoHome, 'history', 'runs.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     assert.equal(runs[runs.length - 1].runId, started.runId);
   } finally {

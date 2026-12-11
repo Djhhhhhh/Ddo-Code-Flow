@@ -58,7 +58,19 @@ test('run start：物化 state（basic 五阶段）+ 注册 index', () => {
     assert.equal(state.stages.requirement.status, 'running'); // 首相位 action → running（P2）
     assert.equal(state.stages.spec.status, 'pending');
     assert.deepStrictEqual(state.stages.spec.dependOn, ['requirement']);
-    assert.deepStrictEqual(state.atomTasks, {});
+    assert.deepStrictEqual(state.atomTasks, {
+      requirement: { addons: [] },
+      plan: { profile: 'auto' },
+      review: { models: [] },
+      'git-delivery': {
+        mode: 'pr',
+        baseBranch: '',
+        draft: false,
+        pushCommand: '',
+        prCommand: '',
+        cleanupWorktree: false,
+      },
+    });
     // 非 git 沙箱 → mainBranch 为空串（D5：字段必存、值可空）
     assert.strictEqual(state.git.mainBranch, '');
 
@@ -389,6 +401,62 @@ test('run start --multi-repos：缺 --project → exit 2（用法错误）', () 
     const r = cli(['run', 'start', '--title', 't', '--multi-repos', sb.project], sb);
     assert.equal(r.status, 2);
     assert.match(r.stderr, /--multi-repos 需与 --project/);
+  } finally {
+    cleanup(sb);
+  }
+});
+
+test('引擎原生 worktree 生命周期：run start --worktree single → 脏工作区拒绝清理 → 提交后 run finish --cleanup-worktree 安全清理且保留本地分支', () => {
+  const sb = sandbox();
+  try {
+    const repo = path.join(sb.dir, 'repo-wt');
+    fs.mkdirSync(repo, { recursive: true });
+    spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+    spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo });
+    spawnSync('git', ['config', 'user.name', 'Test'], { cwd: repo });
+    fs.writeFileSync(path.join(repo, 'app.js'), 'console.log(1);\n');
+    spawnSync('git', ['add', '.'], { cwd: repo });
+    spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: repo });
+
+    // release-dev 缺 --base-branch → exit 2
+    const badRel = cli(['run', 'start', '--title', 'rel test', '--project', repo, '--worktree', 'release-dev'], sb);
+    assert.equal(badRel.status, 2);
+
+    // single 模式：自动建分支与隔离 worktree，并把 state 落盘于新 worktree
+    const wtRoot = path.join(sb.dir, 'wt-parent');
+    const started = cli([
+      'run', 'start',
+      '--title', 'Engine Worktree Test',
+      '--project', repo,
+      '--worktree', 'single',
+      '--worktree-dir', wtRoot,
+    ], sb);
+    assert.equal(started.status, 0, started.stderr);
+    const out = JSON.parse(started.stdout);
+    assert.ok(out.worktree && out.worktree.worktreePath);
+    const wtPath = out.worktree.worktreePath;
+    const branchName = out.worktree.branch;
+    assert.equal(branchName, 'feat/engine-worktree-test');
+    assert.ok(fs.existsSync(wtPath));
+    assert.ok(out.statePath.startsWith(wtPath + path.sep));
+
+    // 写入未提交脏文件 → run finish --cleanup-worktree（无 --force）必须拒绝清理（exit 1）
+    fs.writeFileSync(path.join(wtPath, 'dirty.txt'), 'uncommitted change\n');
+    const blocked = cli(['run', 'finish', '--state', out.statePath, '--status', 'done', '--cleanup-worktree', '--no-archive'], sb);
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /未提交改动/);
+    assert.equal(fs.existsSync(wtPath), true, '脏工作区绝不可被误删');
+
+    // 提交改动后正常 --cleanup-worktree → 成功移除 worktree 且本地分支保留
+    spawnSync('git', ['add', 'dirty.txt'], { cwd: wtPath });
+    spawnSync('git', ['commit', '-q', '-m', 'feat: commit dirty'], { cwd: wtPath });
+    const finished = cli(['run', 'finish', '--state', out.statePath, '--status', 'done', '--cleanup-worktree', '--no-archive'], sb);
+    assert.equal(finished.status, 0, finished.stderr);
+    const finOut = JSON.parse(finished.stdout);
+    assert.equal(finOut.worktreeCleanup.cleaned, true);
+    assert.equal(fs.existsSync(wtPath), false, 'worktree 应已移除');
+    const brExists = spawnSync('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branchName}`], { cwd: repo });
+    assert.equal(brExists.status, 0, '本地分支必须保留，永不自动删除');
   } finally {
     cleanup(sb);
   }

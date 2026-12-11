@@ -11,3 +11,6 @@
 # 评测沙箱：一次性本地工作区，showcase 定稿资产在 eval/showcases/（入库）
 eval/runs/
 eval/bench/node_modules/
+
+# VS Code 插件构建产物不入库
+*.vsix

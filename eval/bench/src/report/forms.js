@@ -43,7 +43,7 @@ const trendOf = (deltaText) => { // 只编码已有数字（算术推导），�
 };
 const fill = (tpl, ctx) => tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => (k in ctx ? String(ctx[k]) : `{{${k}}}`));
 const loadFormTpl = (form, name) => {
-  const p = path.join(REPO_ROOT, 'atom-tasks', `report-${form}`, 'templates', name);
+  const p = path.join(REPO_ROOT, 'eval', 'bench', 'ddo-pack', 'atom-tasks', `report-${form}`, 'templates', name);
   return fs.readFileSync(p, 'utf8'); // 模板缺失 → 抛错（report 子命令转 exit 1）
 };
 const rel = (p) => p.split(path.sep).join('/');

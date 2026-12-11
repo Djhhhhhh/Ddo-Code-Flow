@@ -41,7 +41,7 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 
 | 字段 | 类型 | 必填 | 写入方 | 语义与约束 |
 |---|---|---|---|---|
-| `git` | object | 是 | run start | 单仓库：`mainBranch`/`branch`/`worktreePath`（可缺省推断链）；multi：`multiRepo:true` + `container` + `repos[]`（role/name/repoPath/worktreePath/branch/mainBranch，主仓库首位，worktreePath 全局唯一）。创建后不可变。 |
+| `git` | object | 是 | run start | 单仓库：`mainBranch`/`branch`/`worktreePath`（可由引擎原生 `run start --worktree <single\|release-dev>` 自动创建并经 `gitInfo` 探测登记，结束时由 `run finish --cleanup-worktree` 经 `tools/lib/worktree.js` 安全清理且保留所有本地/远程分支）；multi：`multiRepo:true` + `container` + `repos[]`（role/name/repoPath/worktreePath/branch/mainBranch，主仓库首位，worktreePath 全局唯一，可由 `run start --worktree multi --multi-repos` 原生创建）。创建后不可变。 |
 | `dirs` | object | 是 | run start | `projectRoot`/`runDir` 绝对路径且 runDir ⊆ projectRoot（ephemeral 例外放行）；`tasksDir?` 绝对路径——**解析优先级**：`--tasks-dir` flag > `state.dirs.tasksDir` > skillRoot 缺省（`tools/cli.js` tasksDirFor），本规范固化该三级取值；`projects?` multi 同序清单。创建后不可变。 |
 | `atomTasks` | object | 是（可为空对象） | run start / subflow start | `<task>.<key> → value` 运行级旋钮（defaults 预填 + `--config` 覆盖后的终值）。创建后冻结。 |
 

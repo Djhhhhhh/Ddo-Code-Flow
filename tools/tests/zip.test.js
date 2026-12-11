@@ -12,6 +12,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { readZipEntries, hasExternalUnzip } = require('./_helpers');
 
 const { buildZip, zipDir, crc32 } = require(path.join(__dirname, '..', 'lib', 'zip.js'));
 
@@ -67,7 +68,7 @@ test('buildZip：确定性（乱序传入同字节）与不可压内容降级 st
   assert.equal(z1.readUInt16LE(second + 10), 8, '高重复文本应走 deflate');
 });
 
-test('zipDir：目录打包（含点开头与嵌套 _del/）→ unzip 交叉验证逐字节一致', () => {
+test('zipDir：目录打包（含点开头与嵌套 _del/）→ 纯 Node CRC32 逐字节校验（并可选 unzip 交叉验证）', () => {
   const sb = sandbox();
   try {
     const dir = path.join(sb.dir, 'run');
@@ -79,16 +80,26 @@ test('zipDir：目录打包（含点开头与嵌套 _del/）→ unzip 交叉验�
     const zipFile = path.join(sb.dir, 'out.zip');
     fs.writeFileSync(zipFile, zipDir(dir));
 
-    const t = spawnSync('unzip', ['-t', zipFile], { encoding: 'utf8' });
-    assert.equal(t.status, 0, `${t.stdout}\n${t.stderr}`); // 完整性校验（CRC 全通过）
-    for (const [rel, expect] of [
+    const expected = [
       ['.state.json', stateBuf],
       ['spec.md', Buffer.from('# spec\n中文内容')],
       ['_del/rollback-1/spec.md', Buffer.from('旧 spec')],
-    ]) {
-      const p = spawnSync('unzip', ['-p', zipFile, rel], { maxBuffer: 10 * 1024 * 1024 });
-      assert.equal(p.status, 0, `${rel}: ${p.stderr}`);
-      assert.ok(Buffer.compare(p.stdout, expect) === 0, `${rel} 内容应逐字节一致`);
+    ];
+    const entries = readZipEntries(zipFile);
+    assert.equal(entries.size, expected.length);
+    for (const [rel, expect] of expected) {
+      assert.ok(entries.has(rel), `缺少条目: ${rel}`);
+      assert.ok(Buffer.compare(entries.get(rel).data, expect) === 0, `${rel} 内容应逐字节一致`);
+    }
+
+    if (hasExternalUnzip()) {
+      const t = spawnSync('unzip', ['-t', zipFile], { encoding: 'utf8' });
+      assert.equal(t.status, 0, `${t.stdout}\n${t.stderr}`); // 完整性校验（CRC 全通过）
+      for (const [rel, expect] of expected) {
+        const p = spawnSync('unzip', ['-p', zipFile, rel], { maxBuffer: 10 * 1024 * 1024 });
+        assert.equal(p.status, 0, `${rel}: ${p.stderr}`);
+        assert.ok(Buffer.compare(p.stdout, expect) === 0, `${rel} unzip 交叉验证内容一致`);
+      }
     }
   } finally {
     cleanup(sb);

@@ -1,37 +1,30 @@
 {
-  "description": "api-test-report.md（接口测试报告）的结构规范：执行说明、逐接口结果、结论与失败项",
+  "description": "api-test-report.md — 脱敏的接口集成测试执行与环境清理报告",
   "outputFormat": "markdown",
   "document": {
-    "title": "接口测试报告",
-    "titleFormat": "固定文本",
-    "separators": true
+    "title": "接口测试报告（API Test Report）",
+    "titleFormat": "固定文本"
   },
   "sections": [
     {
-      "heading": "执行说明",
-      "level": 2,
-      "required": true,
-      "format": "text",
-      "description": "请求工具与前置条件（如服务启动方式、环境变量）"
-    },
-    {
-      "heading": "接口结果",
+      "heading": "用例结果",
       "level": 2,
       "required": true,
       "format": "table",
-      "columns": ["接口", "请求摘要", "resp 断言", "调通"],
-      "description": "逐项对应接口测试计划；每项覆盖 req 发出、resp 断言、链路调通"
+      "columns": ["ID", "请求", "状态", "实测摘要（已脱敏）"],
+      "description": "逐条记录接口请求、执行状态（PASS / FAIL / SKIP）与已脱敏的状态码/响应摘要"
     },
     {
-      "heading": "结论与失败项",
+      "heading": "结论与失败分析",
       "level": 2,
       "required": true,
-      "format": "text",
-      "description": "通过情况汇总与失败项清单（无失败则明确说明）"
+      "format": "list",
+      "description": "给出总体结论、失败根因分析（如有）以及明确的环境清理确认（停服务、清脏数据、无明文凭证）"
     }
   ],
   "rules": [
-    "计划中每项接口必须有对应结果行，不得遗漏",
-    "失败项如实记录（含状态码/响应体摘要），不得粉饰为通过"
-  ]
+    "任何 Authorization、Bearer Token、Cookie、API Key 或密码在写入报告前必须替换为 *** 脱敏",
+    "必须在结论节显式确认临时拉起的服务进程已停止、测试脏数据已清理且未修改任何业务源码"
+  ],
+  "example": "# 接口测试报告（API Test Report）\n\n> 目标：`http://127.0.0.1:4100`（临时测试实例，已停止）｜命令：`npx vitest run server/routes/__tests__/user.api.test.ts`｜退出码：`0`｜统计：2 pass / 0 fail\n\n## 用例结果\n| ID | 请求 | 状态 | 实测摘要（已脱敏） |\n|---|---|---|---|\n| A-01 | `PUT /api/v1/user/preferences`（无 Token） | PASS | 返回 `401`，`{ code: 40100, message: \"Unauthorized\" }` |\n| A-02 | `PUT` `\"dark\"` → `GET`（`Authorization: Bearer ***`） | PASS | 均返回 `200` `code: 0`，最终 `theme: \"dark\"` |\n\n## 结论与失败分析\n- **结论**：**PASS**（全部 2 条接口用例通过，未修改业务源码）。\n- **环境清理确认**：临时 API 服务进程已停止；测试脏数据已清除；报告无明文凭证泄漏。"
 }

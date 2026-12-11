@@ -5,12 +5,12 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A518-blue" alt="Node ≥ 18">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="Zero dependencies">
 </p>
 
-<p align="center"><a href="README.md">简体中文</a> · English</p>
+<p align="center"><a href="../README.md">简体中文</a> · English</p>
 
 > **Ddo-Code-Flow** is an **explicitly-invoked, stage-gated task execution skill**: a task you hand over is placed into a workflow of your choice, executed step by step by an agent, and paused at human review gates for your decisions — with full execution state persisted so interrupted runs can resume.
 >
@@ -46,7 +46,7 @@ Which documents and code a run ultimately produces is decided by the chosen work
 
 These mechanisms do not do the agent's job: the agent must still execute, validate artifacts, and await decisions; `next` only advances state — it does not validate deliverables.
 
-> **Dogfooding**: the requirements and finalized design of this repository's v2 live in `.ddo/runs/feat/ddo-code-flow-v2/` — built with this very process.
+> **Dogfooding**: archived dogfooding assessments and showcases of this repository live in [eval/showcases/](../eval/showcases/) — built with this very process.
 
 ## Installation
 
@@ -108,15 +108,14 @@ Once invoked explicitly, the process is entered no matter how small the task —
 
 ## Workflows
 
-Built-in workflows:
+Built-in orthogonal workflows (backed by 14 core GA atom tasks; run `list tasks` for the full registry):
 
-- **basic**: lightweight dev chain — requirement → spec → plan → coding → reporting.
-- **standard**: full dev chain — adds test planning, task breakdown, verification, review, and retrospective.
-- **test**: testing chain — test-scope → test-design → test-unit / test-api / test-e2e → test-reporting.
-- **pr-delivery**: PR delivery closing chain — deliver-pr → closeout-worktree.
-- **pr-delivery-issue**: the issue-linked variant of the delivery chain, adding link-issue.
+- **basic**: software dev chain — `requirement → spec → [optional research] → plan → coding → [optional review] → reporting → [optional git-delivery]` (5-step lightweight default; enable add-on stages at startup).
+- **general**: non-code delivery chain — `requirement → [optional research / plan] → working → reporting` (docs, specs, audits, data, and configs).
+- **test**: layered testing chain — `test-scope → test-design → [unit / api / e2e] → reporting` (standalone or nested inside `coding` via `subflow start --workflow test`).
+- **delivery**: standalone Git delivery shortcut — `git-delivery` (push, PR/MR honoring repo templates, and optional worktree cleanup).
 
-The authoritative list of presets and stage chains is `list workflows`. Custom flows are also supported: list the tasks, agree on stages and dependencies with the agent, then start via a temporary preset.
+The authoritative list of presets and stage chains is `list workflows`. For large multi-module features that need vertical-slice task decomposition, mount the incubating pack `packs/tasking/` (`node tools/cli.js pack install packs/tasking`). Custom flows are also supported via temporary presets.
 
 Stage chains support DAG dependencies. Boundaries of state advancement:
 
@@ -168,9 +167,9 @@ Revisions, questions, or answers inside a phase are not approvals; interactions 
 
 When a task discovers a sub-goal (say, supplementary research), a subflow can be created at runtime (`subflow start`). Subflows reuse the same execution loop; while any subflow is unclosed, the parent's `next` and `run finish` are intercepted. Nesting goes at most three levels deep.
 
-### Special closeout of the delivery chain
+### Native worktree lifecycle and Git delivery
 
-`closeout-worktree` is the dedicated closing task at the end of delivery presets. It must be the sole current position when entered, and per its exec instruction it commits artifacts, advances to closeout, and cleans up the worktree itself; the outer loop does not repeat validate, next, or finish.
+Worktree isolation is built into the engine (`tools/lib/worktree.js`): `run start --worktree <single|release-dev|multi>` creates branches and isolated worktrees deterministically, and `run finish --cleanup-worktree` safely removes clean worktrees while preserving all local and remote branches. `git-delivery` handles single- and multi-repo push/PR flows honoring existing repo PR/MR templates and blocking `.ddo/` artifacts from being committed.
 
 ## Command reference
 
@@ -179,17 +178,20 @@ Agents always call `node "<skillRoot>/tools/cli.js" <command>` with an absolute 
 | Command | Purpose |
 |---|---|
 | `guide` | Running-run list, full startup questions, options, and parameter mapping |
-| `run start` | Creates state from a preset and registers the run; supports `--ephemeral` temp storage |
+| `run start` | Creates state from a preset and registers the run; supports native `--worktree` and `--ephemeral` temp storage |
 | `exec` | Returns the assembled instruction for the current phase |
 | `validate` | Checks declared artifacts: presence, required sections, output schema |
 | `next` | Advances all current positions and activates successors |
 | `subflow start` / `subflow close` | Creates / closes a subflow |
-| `gate present` / `gate interact` | Presents review options / records in-phase interactions |
+| `gate present` / `gate interact` / `gate auto` | Presents review options / records in-phase interactions / policy-driven automatic gate resolution |
 | `rollback` | Resets a stage; old artifacts move to `_del/rollback-<n>/` |
-| `run finish` | Ends the run and removes it from the run index |
+| `run finish` | Ends the run, archives, and removes it from the index; supports `--cleanup-worktree` |
 | `status` / `resume` | Shows current position and available commands / resumes a run |
 | `list tasks` / `list workflows` | Lists tasks with phases / presets with stage chains |
 | `deps check` | Enumerates task dependencies and checks them locally |
+| `pack list` / `pack install` / `pack remove` | Manages local Workflow Packs under `~/.ddo/packs/` (spec: [WORKFLOW-PACK-SPEC.md](WORKFLOW-PACK-SPEC.md)) |
+| `doctor` | Read-only environment diagnostics (Node/Git, DDO_HOME, stale index, source conflicts, host skills) |
+| `gc` | Safe garbage collection (`--dry-run` preview by default; `--apply` cleans stale index & expired residue) |
 
 Command stdout is JSON in general (`exec` outputs plain text); exit codes: 0 success, 1 failure or interception, 2 usage error.
 
@@ -214,30 +216,40 @@ Atom-task configuration resolves across three layers (scalars override; `rules` 
 task defaults < user level (<DDO_HOME>/atom-tasks.json) < run level (state.atomTasks)
 ```
 
-To add an atom task, create `prompt.md` (instructions) and `config.json` (config) under `atom-tasks/<name>/`; optional `*.js` context hooks and `*.output.schema.json` output contracts. Custom workflows declare tasks and `dependOn` dependencies in a JSON `stages` array.
+To add an atom task, create `prompt.md` (instructions) and `config.json` (config, supporting `category` lifecycle classification and optional `validator` semantic hook) under `atom-tasks/<name>/`; optional `*.js` context hooks, `validate.js` semantic hooks, and `*.output.schema.json` output contracts. Domain workflows can be mounted via Workflow Packs ([WORKFLOW-PACK-SPEC.md](WORKFLOW-PACK-SPEC.md)) using `pack install`. Users can also store startup defaults (`worktree` / `workflow` / `type` / `home`) in `<DDO_HOME>/preferences.json` so `guide` surfaces quick-select hints (explicit confirmation is still required).
 
 ## Repository layout
 
 ```text
 SKILL.md                         # agent execution entry
 README.md                        # user & maintainer guide (Chinese)
+AGENTS.md                        # repository engineering & architecture rules
+CHANGELOG.md                     # release & milestone changelog
+package.json                     # root scripts & package manifest (zero runtime deps)
 docs/README.en.md                # English edition
 docs/index.html                  # interactive project intro page (Chinese)
 docs/header.svg                  # README banner
 docs/architecture.png            # execution architecture snapshot
-workflows/*.json                 # built-in workflow presets
-atom-tasks/<name>/               # task instructions, config, hooks, output contracts
-tools/cli.js                     # the Node CLI
+workflows/*.json                 # 4 built-in orthogonal workflow presets (basic / general / test / delivery)
+atom-tasks/<name>/               # 14 core GA atom tasks (instructions, config, hooks, profiles, output contracts)
+packs/                           # incubating Workflow Packs (e.g. packs/tasking/)
+tools/cli.js                     # the Node CLI entry (argv, registry, help)
+tools/commands/                  # modular command handlers (run / flow / gate / subflow / inspect)
 tools/lib/                       # state, index, archive, assembly, schema validation
+tools/scripts/                   # plugin sync & verification scripts
 tools/tests/                     # node:test sandboxed tests
-.ddo/runs/                       # normal-mode run material
+plugins/                         # read-only observer plugins (plugins/core + plugins/vscode)
+eval/                            # dogfooding showcases, playbooks, eval/bench orchestrator & pack
+.ddo/runs/                       # normal-mode run material (gitignored)
 ```
 
 ## Development and testing
 
 ```bash
-node --test tools/tests/*.test.js
+npm run test:all
 ```
+
+Or run individually: `npm test`, `npm run test:strict` (`DDO_STATE_STRICT=1`), `npm run test:bench`, and `npm run check:plugins`.
 
 Tests run isolated in temporary-directory sandboxes. CLI tests are not skill-behavior tests; after changing the entry point, verify the invocation contract, resume, review, and advancement behavior in a fresh session.
 

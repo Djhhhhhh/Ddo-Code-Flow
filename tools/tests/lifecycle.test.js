@@ -14,6 +14,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { readZipEntries } = require('./_helpers');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 const { validateTaskConfig } = require(path.join(__dirname, '..', 'lib', 'workflow'));
@@ -128,9 +129,9 @@ test('run finish 将 runId 目录 zip 归档到 ~/.ddo/history/<runId>.zip：内
     assert.ok(!fs.existsSync(path.join(sb.ddoHome, 'history', out.runId)), '不应再落目录副本（#51 BQ-1-A）');
 
     // zip 内 .state.json 保留收束前最后位置（先归档后清空），与源文件逐字节一致
-    const p = spawnSync('unzip', ['-p', zipPath, '.state.json'], { maxBuffer: 10 * 1024 * 1024 });
-    assert.equal(p.status, 0, p.stderr);
-    const archived = JSON.parse(p.stdout.toString('utf8'));
+    const entries1 = readZipEntries(zipPath);
+    assert.ok(entries1.has('.state.json'), 'zip 应含 .state.json');
+    const archived = JSON.parse(entries1.get('.state.json').data.toString('utf8'));
     assert.equal(archived.runId, out.runId);
     assert.deepEqual(archived.currentStage, out.currentStage, '归档保留收束前最后位置（先归档后清空）');
 
@@ -143,9 +144,9 @@ test('run finish 将 runId 目录 zip 归档到 ~/.ddo/history/<runId>.zip：内
     const f2 = cli(['run', 'finish', '--state', statePath, '--status', 'aborted'], sb);
     assert.equal(f2.status, 0, f2.stderr); // 幂等覆盖，不报错
     assert.ok(fs.existsSync(zipPath));
-    const p2 = spawnSync('unzip', ['-p', zipPath, '.state.json'], { maxBuffer: 10 * 1024 * 1024 });
-    assert.equal(p2.status, 0, p2.stderr);
-    assert.deepEqual(JSON.parse(p2.stdout.toString('utf8')).currentStage, [], '重打包以当下目录为准（state 已清空）');
+    const entries2 = readZipEntries(zipPath);
+    assert.ok(entries2.has('.state.json'), '重打包 zip 应含 .state.json');
+    assert.deepEqual(JSON.parse(entries2.get('.state.json').data.toString('utf8')).currentStage, [], '重打包以当下目录为准（state 已清空）');
   } finally {
     cleanup(sb);
   }

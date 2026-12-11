@@ -58,7 +58,7 @@ test('list workflows 缺省合并：user 预设可见且标 source:user；builti
     const out = JSON.parse(cli(['list', 'workflows'], sb).stdout);
     const names = out.workflows.map((w) => w.name);
     assert.ok(names.includes('ones-d'), 'user 预设应出现在缺省清单');
-    assert.ok(names.includes('basic') && names.includes('standard'), '内置预设不因合并消失');
+    assert.ok(names.includes('basic') && names.includes('general') && names.includes('delivery'), '内置预设不因合并消失');
     const userRow = out.workflows.find((w) => w.name === 'ones-d');
     assert.equal(userRow.source, 'user');
     const basicRow = out.workflows.find((w) => w.name === 'basic');
@@ -169,8 +169,8 @@ test('预设同名冲突：list workflows 与 run start 双拦截（消息含两
     const lst = cli(['list', 'workflows'], sb);
     assert.equal(lst.status, 1);
     assert.match(lst.stderr, /预设同名冲突: basic/);
-    assert.match(lst.stderr, /builtin: .*workflows\/basic\.json/);
-    assert.match(lst.stderr, /user: .*ddo-home\/workflows\/basic\.json/);
+    assert.match(lst.stderr, /builtin: .*workflows[\\/]basic\.json/);
+    assert.match(lst.stderr, /user: .*ddo-home[\\/]workflows[\\/]basic\.json/);
 
     const start = cli(['run', 'start', '--title', 't', '--workflow', 'basic', '--project', sb.project], sb);
     assert.equal(start.status, 1);
@@ -198,8 +198,8 @@ test('任务同名冲突：run start 启动期拦截（消息含两路径）', (
     const start = cli(['run', 'start', '--title', 't', '--workflow', 'chain', '--project', sb.project], sb);
     assert.equal(start.status, 1);
     assert.match(start.stderr, /原子任务同名冲突: coding/);
-    assert.match(start.stderr, /builtin: .*atom-tasks\/coding/);
-    assert.match(start.stderr, /user: .*ddo-home\/atom-tasks\/coding/);
+    assert.match(start.stderr, /builtin: .*atom-tasks[\\/]coding/);
+    assert.match(start.stderr, /user: .*ddo-home[\\/]atom-tasks[\\/]coding/);
     assert.ok(!fs.existsSync(path.join(sb.project, '.ddo')), '不产生半截 run');
   } finally {
     cleanup(sb);

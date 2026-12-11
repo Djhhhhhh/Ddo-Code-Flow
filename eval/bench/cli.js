@@ -35,8 +35,9 @@ const REPO_ROOT = path.join(BENCH_ROOT, '..', '..');
 // 运行产物统一隔离在仓库 .ddo/eval/ 下（不落 eval/bench/ 源码树）：
 //   .ddo/eval/runs/<roundId>/    沙箱、事件流、指标与每题报告（工作区，可 clean）
 //   .ddo/eval/reports/<roundId>/ 发布产物（summary/卡片/sheet 等最终交付物）
-const RUNS_ROOT = path.join(REPO_ROOT, '.ddo', 'eval', 'runs');
-const PUBLISH_ROOT = path.join(REPO_ROOT, '.ddo', 'eval', 'reports');
+const EVAL_ROOT = process.env.DDO_EVAL_HOME ? path.resolve(process.env.DDO_EVAL_HOME) : path.join(REPO_ROOT, '.ddo', 'eval');
+const RUNS_ROOT = path.join(EVAL_ROOT, 'runs');
+const PUBLISH_ROOT = path.join(EVAL_ROOT, 'reports');
 const ENGINE_CLI = path.join(REPO_ROOT, 'tools', 'cli.js');
 // 平台版本锁唯一声明源（原 meta.three_lock/cdns 已废除；题面 three@<版本> 由 preflight 校验一致性）。
 const THREE_LOCK = '0.160.0';

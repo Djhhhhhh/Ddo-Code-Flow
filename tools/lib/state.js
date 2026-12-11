@@ -48,6 +48,7 @@ const WRITER_ALLOWLIST = {
   'run start':      ['*create*'],                                  // 全量创建（A/B/C/E 空骨架）
   'next':           ['currentStage', 'stages', 'artifacts'],
   'gate present':   ['stages.*.gate.presentedAt', 'stages.*.gate'],// 隐式门物化限 gate 整对象
+  'gate auto':      ['stages.*.gate.presentedAt', 'stages.*.gate.lastInteractedAt', 'currentStage', 'stages', 'artifacts'],// present/interact 语义 + next 决议路径（§4.3.6）
   'gate interact':  ['stages.*.gate.lastInteractedAt'],
   'rollback':       ['currentStage', 'stages', 'artifacts'],
   'subflow start':  ['*create*child*', 'subflows'],                // 子创建+父注册

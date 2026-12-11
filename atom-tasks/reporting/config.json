@@ -1,13 +1,16 @@
 {
   "name": "reporting",
-  "version": "2.0.0",
-  "desc": "汇总各阶段产物与验证结果，生成本次 run 的 execution-report",
+  "version": "3.0.0",
+  "category": "core",
+  "desc": "汇总本次执行结论、产出与验证事实，生成一页纸倒金字塔 execution-report.md",
+  "positioning": "负责基于客观运行事实（state、usage、产物清单、git diff 与测试/审阅报告）产出倒金字塔一页纸 execution-report.md，统一覆盖研发、非代码与测试工作流；不负责照搬 spec/plan 全文，不负责代码改动或推送",
   "output": "execution-report.md",
   "defaults": {
     "extra_ctx": "",
     "rules": [
-      "不得编造 state 中不存在的阶段",
-      "决策日志原样引用 state 历史"
+      "严格基于脚本预填的客观运行事实撰写，严禁凭空编造测试通过数、退出码或不存在的产物链接",
+      "保持一页纸倒金字塔高信息密度，绝不照抄 spec.md / plan.md / research.md 全文（在索引节提供链接即可）",
+      "无重要取舍或遗留项时直接省略可选节（关键决策 / 遗留与下一步），不写「无」凑数"
     ]
   }
 }

@@ -1,0 +1,36 @@
+{
+  "name": "ddo-code-flow",
+  "version": "2.2.1",
+  "description": "显式调用的分阶段任务执行 Skill 与零依赖确定性工作流引擎",
+  "license": "MIT",
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Djhhhhhh/Ddo-Code-Flow.git"
+  },
+  "bin": {
+    "ddo-code-flow": "./tools/cli.js"
+  },
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "LICENSE",
+    "tools/cli.js",
+    "tools/STATE-SPEC.md",
+    "tools/commands/",
+    "tools/lib/",
+    "workflows/",
+    "atom-tasks/"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node tools/scripts/run-strict-tests.js --no-strict",
+    "test:strict": "node tools/scripts/run-strict-tests.js",
+    "test:bench": "node tools/scripts/run-strict-tests.js --dir eval/bench/tests --no-strict",
+    "check:plugins": "node tools/scripts/sync-plugin-core.js --check",
+    "build:bundle": "node tools/scripts/build-skill-bundle.js",
+    "test:all": "npm run test:strict && npm run test:bench && npm run check:plugins"
+  }
+}

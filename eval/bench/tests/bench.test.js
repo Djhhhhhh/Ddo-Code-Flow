@@ -29,17 +29,23 @@ test('qpack schema：四题真实 qpack.json 通过 readQpack；负向样例逐�
   assert.ok(Array.isArray(regression.changeWhitelist) && regression.changeWhitelist.length > 0);
 
   // 负向：临时目录构造非法 qpack（缺 title / form 非法 / track 非法 / code 缺白名单 / page 带白名单）
+  const createdDirs = [];
   const mk = (obj) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-qpack-'));
+    createdDirs.push(dir);
     fs.writeFileSync(path.join(dir, 'qpack.json'), JSON.stringify(obj));
     return dir;
   };
   const base = { title: 't', form: 'code', track: 'execute', changeWhitelist: ['lib/'] };
-  assert.throws(() => sandboxLib.readQpack(mk({ ...base, title: '' })), /title/);
-  assert.throws(() => sandboxLib.readQpack(mk({ ...base, form: 'widget' })), /form/);
-  assert.throws(() => sandboxLib.readQpack(mk({ ...base, track: 'magic' })), /track/);
-  assert.throws(() => sandboxLib.readQpack(mk({ title: 't', form: 'code', track: 'execute' })), /changeWhitelist/);
-  assert.throws(() => sandboxLib.readQpack(mk({ title: 't', form: 'page', track: 'ui', changeWhitelist: ['lib/'] })), /changeWhitelist/);
+  try {
+    assert.throws(() => sandboxLib.readQpack(mk({ ...base, title: '' })), /title/);
+    assert.throws(() => sandboxLib.readQpack(mk({ ...base, form: 'widget' })), /form/);
+    assert.throws(() => sandboxLib.readQpack(mk({ ...base, track: 'magic' })), /track/);
+    assert.throws(() => sandboxLib.readQpack(mk({ title: 't', form: 'code', track: 'execute' })), /changeWhitelist/);
+    assert.throws(() => sandboxLib.readQpack(mk({ title: 't', form: 'page', track: 'ui', changeWhitelist: ['lib/'] })), /changeWhitelist/);
+  } finally {
+    for (const d of createdDirs) fs.rmSync(d, { recursive: true, force: true });
+  }
 });
 
 test('profile（issue #94 收缩）：不装配 reports；旧 reports 键静默忽略；其余校验保留', () => {
@@ -139,43 +145,43 @@ test('文案单源（issue #94）：cli.js 无内嵌声明/小样本副本', () 
 
 test('report 子命令：负向 exit 2/1；正向产出 report-wechat/ 且粘贴安全、声明注入', async () => {
   const cli = path.join(__dirname, '..', 'cli.js');
+  const evalHome = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-report-eval-'));
   const runCli = (args) => {
     try {
-      return { code: 0, stdout: execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: { ...process.env, BENCH_SKIP_PNG: '1' } }) };
+      return { code: 0, stdout: execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: { ...process.env, BENCH_SKIP_PNG: '1', DDO_EVAL_HOME: evalHome } }) };
     } catch (e) {
       return { code: e.status, stdout: e.stdout || '', stderr: e.stderr || '' };
     }
   };
-  assert.equal(runCli(['report', '--round', 'x']).code, 2); // 缺 --form
-  assert.equal(runCli(['report', '--form', 'nope', '--round', 'x']).code, 2); // 未注册形式
-  assert.equal(runCli(['report', '--form', 'wechat', '--round', 'zzz-not-exist']).code, 1); // 轮次不存在
-
-  // fixture 轮次（写入仓库 .ddo/eval/ 运行产物区，测试后清理）
-  const repoRoot = path.join(__dirname, '..', '..', '..');
-  const runsRoot = path.join(repoRoot, '.ddo', 'eval', 'runs');
-  const publishRoot = path.join(repoRoot, '.ddo', 'eval', 'reports');
-  const rid = `zztest-fixture-${Date.now()}`;
-  const qDir = path.join(runsRoot, rid, 'q_threejs-orbit-scene');
-  fs.mkdirSync(path.join(qDir, 'metrics'), { recursive: true });
-  fs.writeFileSync(path.join(runsRoot, rid, 'round.json'), JSON.stringify({
-    roundId: rid, model: 'test-model', tasks: ['q_threejs-orbit-scene'],
-    questions: [{ qName: 'q_threejs-orbit-scene', form: 'page', track: 'ui' }], dryRun: true,
-  }));
-  fs.writeFileSync(path.join(qDir, 'metrics', 'result.json'), JSON.stringify({
-    baseline: { ok: true, pass: 7, total: 33 }, ddo: { ok: true, pass: 33, total: 33 },
-    delta: { 结果层: '7/33 → 33/33' },
-    raw: {
-      baseline: { checks: [{ id: 'A1', pass: true, actual: 'x', expected: 'y' }, { id: 'D1', pass: false, actual: '0', expected: '>0' }] },
-      ddo: { checks: [{ id: 'A1', pass: true, actual: 'x', expected: 'y' }, { id: 'D1', pass: true, actual: '1', expected: '>0' }] },
-    },
-  }));
-  fs.writeFileSync(path.join(qDir, 'metrics', 'token.json'), JSON.stringify({
-    groups: [{ key: 'baseline', total_tokens: 12000, calls: 3 }, { key: 'ddo', total_tokens: 45000, calls: 5 }],
-  }));
-  fs.writeFileSync(path.join(qDir, 'metrics', 'process.json'), JSON.stringify({
-    signals: [{ signal: '交付前自检', rows: [{ arm: 'baseline', binary: false, metrics: { 测试运行次数: 0 } }, { arm: 'ddo', binary: true, metrics: { 测试运行次数: 2 } }] }],
-  }));
+  // fixture 轮次（严格隔离在 os.tmpdir()，不污染工作区 .ddo/）
+  const runsRoot = path.join(evalHome, 'runs');
+  const publishRoot = path.join(evalHome, 'reports');
   try {
+    assert.equal(runCli(['report', '--round', 'x']).code, 2); // 缺 --form
+    assert.equal(runCli(['report', '--form', 'nope', '--round', 'x']).code, 2); // 未注册形式
+    assert.equal(runCli(['report', '--form', 'wechat', '--round', 'zzz-not-exist']).code, 1); // 轮次不存在
+
+    const rid = `zztest-fixture-${Date.now()}`;
+    const qDir = path.join(runsRoot, rid, 'q_threejs-orbit-scene');
+    fs.mkdirSync(path.join(qDir, 'metrics'), { recursive: true });
+    fs.writeFileSync(path.join(runsRoot, rid, 'round.json'), JSON.stringify({
+      roundId: rid, model: 'test-model', tasks: ['q_threejs-orbit-scene'],
+      questions: [{ qName: 'q_threejs-orbit-scene', form: 'page', track: 'ui' }], dryRun: true,
+    }));
+    fs.writeFileSync(path.join(qDir, 'metrics', 'result.json'), JSON.stringify({
+      baseline: { ok: true, pass: 7, total: 33 }, ddo: { ok: true, pass: 33, total: 33 },
+      delta: { 结果层: '7/33 → 33/33' },
+      raw: {
+        baseline: { checks: [{ id: 'A1', pass: true, actual: 'x', expected: 'y' }, { id: 'D1', pass: false, actual: '0', expected: '>0' }] },
+        ddo: { checks: [{ id: 'A1', pass: true, actual: 'x', expected: 'y' }, { id: 'D1', pass: true, actual: '1', expected: '>0' }] },
+      },
+    }));
+    fs.writeFileSync(path.join(qDir, 'metrics', 'token.json'), JSON.stringify({
+      groups: [{ key: 'baseline', total_tokens: 12000, calls: 3 }, { key: 'ddo', total_tokens: 45000, calls: 5 }],
+    }));
+    fs.writeFileSync(path.join(qDir, 'metrics', 'process.json'), JSON.stringify({
+      signals: [{ signal: '交付前自检', rows: [{ arm: 'baseline', binary: false, metrics: { 测试运行次数: 0 } }, { arm: 'ddo', binary: true, metrics: { 测试运行次数: 2 } }] }],
+    }));
     // brief：默认生成 → 幂等；非法 subject → exit 1
     const b1 = runCli(['brief', '--round', rid]);
     assert.equal(b1.code, 0, b1.stderr);
@@ -247,8 +253,7 @@ test('report 子命令：负向 exit 2/1；正向产出 report-wechat/ 且粘贴
       assert.ok(xhsOut.outputs.includes(`report-xiaohongshu/${p}.html`), `缺页: ${p}`);
     }
   } finally {
-    fs.rmSync(path.join(runsRoot, rid), { recursive: true, force: true });
-    fs.rmSync(path.join(publishRoot, rid), { recursive: true, force: true });
+    fs.rmSync(evalHome, { recursive: true, force: true });
   }
 });
 

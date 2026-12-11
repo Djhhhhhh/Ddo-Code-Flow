@@ -9,6 +9,8 @@ ddo-code-flow 的 dogfooding 与评测内容长期归档区：每次评测一个
 | `runs/` | 评测沙箱：每次评测一个独立 projectRoot（自含 `.ddo/runs/` 状态与任务代码产出，互不污染）；**本地工作区，不入库**（已 gitignore，定稿结论整理进 showcases/ 后随仓库提交） | showcase 归档后可整体删除 |
 | `verify/` | **版本锁定的 dogfooding 验证方法**（playbook）：每纪元一份，含输入清单、重点注意项、执行步骤与比较基准；旧版定稿后冻结，只作历史参照 | 随版控；**版本归属不可丢**——playbook 头部有版本锚定表 |
 | `showcases/` | 版本级 showcase 归档：从沙箱与 `~/.ddo/history/` 整理的定稿材料 + 评估结论；被新纪元取代时在目录内加 `STATUS.md` 标注（归档正文零改动） | 长期保留，随仓库提交 |
+| `bench/` | `model-quick-eval` 模型能力评测编排器、题库（`bank/`）、报告渲染器与独立评测工作流包（`ddo-pack/`，已与根核心内置源解耦） | 随版控持续演进；运行产物隔离在 `.ddo/eval/`（不入库） |
+| `design/` | 评测体系与报告视觉规范的演进设计文档 | 随版控留档参照 |
 
 **playbook 维护约定**：`verify/<纪元>.md` 定稿后冻结（只修笔误）；大迭代时由用户提示新建对应版本 playbook；新增 dogfooding 流程类型（worktree / 并行多门 / history 可视化等）同样由用户发起。当前版本：[verify/v2.1.md](verify/v2.1.md)（旧版 [verify/v2-beta.md](verify/v2-beta.md) 已冻结过期）。
 
@@ -27,7 +29,7 @@ ddo-code-flow 的 dogfooding 与评测内容长期归档区：每次评测一个
 
 完整版见当前版本 playbook：[verify/v2.1.md](verify/v2.1.md)（输入清单 / 重点注意项 / 逐步断言 / 比较基准——版本锁定的详细方法）。最小冒烟：
 
-1. `node --test tools/tests/*.test.js`——全绿（当前 119 用例）
+1. `npm run test:all`（含 `DDO_STATE_STRICT=1` 核心全量测试、`eval/bench` 测试与插件单源守卫）——全绿通过
 2. `DDO_HOME=$(mktemp -d)` 隔离环境，`run start --project <新沙箱> --workflow basic`
 3. 最小闭环：requirement → spec 两相位 + 一次门决议（先 `gate present`，再 `next --decision 同意`）+ 一次 `rollback` + `run finish`
 4. 判定：推进/收口全 exit 0，无决议 `next` 与未呈现决议均被拦 exit 1，`~/.ddo/history/<runId>.zip` 归档存在且 `unzip -t` 通过

@@ -1,0 +1,13 @@
+{
+  "name": "basic-tasked",
+  "version": "0.1.0",
+  "description": "带垂直能力切片任务拆解的代码研发链：requirement → spec → plan → task-decompose → coding → reporting",
+  "stages": [
+    { "task": "requirement", "dependOn": [] },
+    { "task": "spec", "dependOn": ["requirement"] },
+    { "task": "plan", "dependOn": ["spec"] },
+    { "task": "task-decompose", "dependOn": ["plan"] },
+    { "task": "coding", "dependOn": ["task-decompose"] },
+    { "task": "reporting", "dependOn": ["coding"] }
+  ]
+}

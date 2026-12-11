@@ -1,10 +1,5 @@
 'use strict';
-// tools/tests/list.test.js — list 域发现命令测试（09 plan 契约：D1/D4/D5/D6）。
-//
-// 覆盖：list tasks（desc/相位概要/可配置项）、list workflows（描述/阶段链/自定义目录）、
-// run start configurable 预填（有 default 预填 / 无 default 不填 / 不在链中不填）、
-// 错误联动（未知预设列现有 / 任务不存在指路 list tasks）。
-// 隔离约定同前：mkdtemp 沙箱 + DDO_HOME 指内 + finally 递归删除。
+// tools/tests/list.test.js — list 域发现命令测试（v3：4 条内置工作流 + 14 个 GA 核心任务 + positioning 守卫）。
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -14,6 +9,13 @@ const os = require('node:os');
 const path = require('node:path');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
+const REPO_ROOT = path.join(__dirname, '..', '..');
+
+const EXPECTED_CORE_TASKS = [
+  'coding', 'git-delivery', 'plan', 'reporting', 'requirement', 'research',
+  'review', 'spec', 'test-api', 'test-design', 'test-e2e', 'test-scope', 'test-unit', 'working',
+];
+const EXPECTED_WORKFLOWS = ['basic', 'delivery', 'general', 'test'];
 
 function sandbox() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ddo-list-test-'));
@@ -32,90 +34,109 @@ function cli(args, sb) {
   });
 }
 
-// ---------------------------------------------------------------- list tasks / list workflows
-
-test('list tasks：全量任务注册表（desc/相位/人审位/可配置项，config 直读）', () => {
+test('list tasks：内置精确 14 个 GA 核心任务，全部声明 category=core 与非空 positioning', () => {
   const sb = sandbox();
   try {
     const r = cli(['list', 'tasks'], sb);
     assert.equal(r.status, 0, r.stderr);
     const out = JSON.parse(r.stdout);
-    assert.ok(out.tasks.length >= 17, `任务数异常: ${out.tasks.length}`);
+    assert.deepEqual(out.tasks.map((t) => t.name).sort(), EXPECTED_CORE_TASKS);
+    assert.equal(out.tasks.length, 14);
+    assert.deepEqual(Object.keys(out.byCategory), ['core']);
+    assert.equal(out.byCategory.core.length, 14);
+
+    for (const t of out.tasks) {
+      assert.equal(t.category, 'core', `${t.name} 应为 core`);
+      assert.ok(typeof t.positioning === 'string' && t.positioning.trim().length > 0, `${t.name} 缺少 positioning`);
+      const cfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'atom-tasks', t.name, 'config.json'), 'utf8'));
+      assert.ok(typeof cfg.positioning === 'string' && cfg.positioning.trim().length > 0, `${t.name} config.json 缺少 positioning`);
+    }
 
     const spec = out.tasks.find((t) => t.name === 'spec');
-    assert.match(spec.desc, /对齐规格/);
+    assert.deepEqual(spec.phases.map((p) => `${p.id}:${p.type}`), ['01:action', '02:human']);
+    assert.equal(spec.configurable, undefined);
+
+    const plan = out.tasks.find((t) => t.name === 'plan');
+    assert.deepEqual(plan.configurable.map((c) => c.key), ['profile']);
+    assert.equal(plan.configurable[0].default, 'auto');
+
+    const gd = out.tasks.find((t) => t.name === 'git-delivery');
     assert.deepEqual(
-      spec.phases.map((p) => `${p.id}:${p.type}`),
-      ['01:action', '02:human']
+      gd.configurable.map((c) => c.key),
+      ['mode', 'baseBranch', 'draft', 'pushCommand', 'prCommand', 'cleanupWorktree'],
     );
-    assert.equal(spec.configurable, undefined); // 无可配置项不输出该字段
-
-    const tp = out.tasks.find((t) => t.name === 'test-plan');
-    assert.deepEqual(tp.configurable, [
-      { key: 'tdd', desc: '为 cmd 验收项生成 TDD Red 测试骨架（相位 03）', default: false },
-    ]);
-
-    const cp = out.tasks.find((t) => t.name === 'create-pr');
-    assert.deepEqual(cp.configurable.map((c) => c.key), ['issueNumber']);
-    assert.equal(cp.configurable[0].default, undefined); // 无 default：仅呈现不预填
   } finally {
     cleanup(sb);
   }
 });
 
-test('list workflows：默认目录与 --workflows-dir 自定义目录（描述 + 阶段链）', () => {
+test('list workflows：内置精确 4 条正交工作流（basic/delivery/general/test）与自定义目录通道', () => {
   const sb = sandbox();
   try {
     const def = JSON.parse(cli(['list', 'workflows'], sb).stdout);
-    const basic = def.workflows.find((w) => w.name === 'basic');
-    assert.equal(basic.version, '1.0.0');
-    assert.match(basic.description, /基础链路/);
-    assert.deepEqual(basic.stages, ['requirement', 'spec', 'plan', 'coding', 'reporting']);
+    assert.deepEqual(def.workflows.map((w) => w.name).sort(), EXPECTED_WORKFLOWS);
 
-    const standard = def.workflows.find((w) => w.name === 'standard'); // 12 D2：标准链全量呈现
-    assert.deepEqual(standard.stages, [
-      'requirement', 'spec', 'plan', 'test-plan', 'tasking',
-      'coding', 'verification', 'review', 'reporting', 'reflection',
-    ]);
+    const basic = def.workflows.find((w) => w.name === 'basic');
+    assert.equal(basic.version, '3.0.0');
+    assert.deepEqual(basic.stages, ['requirement', 'spec', 'research', 'plan', 'coding', 'review', 'reporting', 'git-delivery']);
+    assert.equal(basic.startup.mapToConfig, 'requirement.addons');
+
+    const general = def.workflows.find((w) => w.name === 'general');
+    assert.deepEqual(general.stages, ['requirement', 'research', 'plan', 'working', 'reporting']);
+
+    const testWf = def.workflows.find((w) => w.name === 'test');
+    assert.deepEqual(testWf.stages, ['test-scope', 'test-design', 'test-unit', 'test-api', 'test-e2e', 'reporting']);
+
+    const delivery = def.workflows.find((w) => w.name === 'delivery');
+    assert.deepEqual(delivery.stages, ['git-delivery']);
 
     fs.mkdirSync(sb.wf, { recursive: true });
     fs.writeFileSync(path.join(sb.wf, 'custom-demo.json'), JSON.stringify({
       name: 'custom-demo', version: '1.0.0', description: '引导拼出的自定义链',
-      stages: [{ task: 'requirement', dependOn: [] }, { task: 'test-plan', dependOn: ['requirement'] }],
+      stages: [{ task: 'requirement', dependOn: [] }, { task: 'working', dependOn: ['requirement'] }],
     }));
     const custom = JSON.parse(cli(['list', 'workflows', '--workflows-dir', sb.wf], sb).stdout);
     assert.deepEqual(custom.workflows.map((w) => w.name), ['custom-demo']);
-    assert.deepEqual(custom.workflows[0].stages, ['requirement', 'test-plan']);
+    assert.deepEqual(custom.workflows[0].stages, ['requirement', 'working']);
   } finally {
     cleanup(sb);
   }
 });
-
-// ---------------------------------------------------------------- configurable 预填（D3）
 
 test('run start 预填：链内任务有 default 的旋钮进 state.atomTasks；无 default 与链外任务不进', () => {
   const sb = sandbox();
   try {
+    const tasksDir = path.join(sb.dir, 'tasks');
+    const mkTask = (name, configurable) => {
+      const d = path.join(tasksDir, name);
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, 'prompt.md'), `# ${name}\n`);
+      fs.writeFileSync(path.join(d, 'config.json'), JSON.stringify({
+        name, version: '1.0.0', category: 'core', positioning: `${name} positioning`,
+        ...(configurable ? { configurable } : {}),
+      }));
+    };
+    mkTask('t-with-def', [{ key: 'flag', desc: '有默认', default: false }]);
+    mkTask('t-no-def', [{ key: 'opt', desc: '无默认' }]);
+    mkTask('t-outside', [{ key: 'x', desc: '链外', default: 1 }]);
+
     fs.mkdirSync(sb.wf, { recursive: true });
     fs.writeFileSync(path.join(sb.wf, 'mixed.json'), JSON.stringify({
       name: 'mixed', version: '1.0.0',
       stages: [
-        { task: 'requirement', dependOn: [] },
-        { task: 'test-plan', dependOn: ['requirement'] },     // tdd 有 default → 预填
-        { task: 'create-pr', dependOn: ['test-plan'] },       // issueNumber 无 default → 不填
+        { task: 't-with-def', dependOn: [] },
+        { task: 't-no-def', dependOn: ['t-with-def'] },
       ],
     }));
     const r = cli(['run', 'start', '--title', 't', '--workflow', 'mixed',
-      '--workflows-dir', sb.wf, '--project', sb.project], sb);
+      '--workflows-dir', sb.wf, '--tasks-dir', tasksDir, '--project', sb.project], sb);
     assert.equal(r.status, 0, r.stderr);
     const state = JSON.parse(fs.readFileSync(JSON.parse(r.stdout).statePath, 'utf8'));
-    assert.deepEqual(state.atomTasks, { 'test-plan': { tdd: false } }); // create-pr 无 default、basic 外任务不预填
+    assert.deepEqual(state.atomTasks, { 't-with-def': { flag: false } });
   } finally {
     cleanup(sb);
   }
 });
-
-// ---------------------------------------------------------------- 错误联动发现层（D5）
 
 test('错误指路：未知预设列现有；任务不存在指向 list tasks', () => {
   const sb = sandbox();
@@ -125,7 +146,6 @@ test('错误指路：未知预设列现有；任务不存在指向 list tasks', 
     assert.match(r.stderr, /现有: basic/);
     assert.match(r.stderr, /list workflows/);
 
-    // 构造：currentStage 含任务名但任务目录缺失（模拟环境破损）→ 任务不存在错误
     const runDir = path.join(sb.project, '.ddo', 'runs', 'feat', 'x');
     fs.mkdirSync(runDir, { recursive: true });
     const statePath = path.join(runDir, '.state.json');

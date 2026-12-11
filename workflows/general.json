@@ -1,0 +1,21 @@
+{
+  "name": "general",
+  "version": "1.0.0",
+  "description": "非代码通用工作链：requirement → [可选 research / plan] → working → reporting（文档、调研、架构审计、数据与配置处理）",
+  "startup": {
+    "question": "本次非代码任务是否启用前置调研或详细方案阶段？（默认直接 working）",
+    "multiSelect": true,
+    "options": [
+      { "name": "research", "desc": "research（多源调研与方案评估）" },
+      { "name": "plan", "desc": "plan（先出详细方案再执行）" }
+    ],
+    "mapToConfig": "requirement.addons"
+  },
+  "stages": [
+    { "task": "requirement", "dependOn": [] },
+    { "task": "research", "dependOn": ["requirement"], "when": { "config": "requirement.addons", "includes": "research" } },
+    { "task": "plan", "dependOn": ["research"], "when": { "config": "requirement.addons", "includes": "plan" } },
+    { "task": "working", "dependOn": ["plan"] },
+    { "task": "reporting", "dependOn": ["working"] }
+  ]
+}
