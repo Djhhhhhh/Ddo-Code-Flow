@@ -1,0 +1,33 @@
+{
+  "description": "xhs-content.json — 小红书结构化文案与组件化 3:4 卡片渲染输入契约",
+  "outputFormat": "json",
+  "document": {
+    "title": "小红书内容数据（xhs-content）",
+    "titleFormat": "固定文本",
+    "description": "由确定性脚本 scripts/render.js 消费的唯一小红书渲染输入。"
+  },
+  "jsonFields": [
+    { "name": "title", "type": "string", "required": true, "description": "小红书主标题（硬限 ≤ 20 字符）" },
+    { "name": "altTitles", "type": "array", "required": false, "description": "备选标题数组（推荐 ≥ 3 个，每条 ≤ 20 字；不足 3 条触发软提示）" },
+    { "name": "tags", "type": "array", "required": true, "description": "小红书话题标签数组（如 #AI开发）" },
+    { "name": "ctaQuestion", "type": "string", "required": false, "description": "可选：仅当用户显式指定结尾提问或行动指引时填写，严禁模型自行编造反问句" },
+    { "name": "citedFactIds", "type": "array", "required": true, "description": "本次引用的 evidence-pack 事实 ID 列表" },
+    { "name": "includedDisclaimerIds", "type": "array", "required": false, "description": "已落盘呈现的诚实边界声明 ID 列表" },
+    { "name": "cards", "type": "array", "required": true, "description": "2~12 张 3:4 卡片数组（blockType: cover|compare|flow|bento|metric_table|insight|checklist|visual_proof|boundary_cta）" }
+  ],
+  "sections": [
+    {
+      "heading": "卡片清单",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "JSON 顶层需包含 title、altTitles、tags、citedFactIds、cards"
+    }
+  ],
+  "rules": [
+    "title 码点长度必须 ≤ 20；cards 数量须在 2~12 之间",
+    "所有 citedFactIds / metricId / visualId / disclaimerIds 必须存在于 evidence-pack.json",
+    "evidence-pack.json 中所有 mandatory: true 的声明必须全部纳入 includedDisclaimerIds 并写入 boundary_cta 卡片与 note.md"
+  ],
+  "example": "{\n  \"title\": \"别再靠纯Prompt写自媒体了\",\n  \"altTitles\": [\"AI写小红书总是AI味？这招搞定\", \"把自媒体流程做成零依赖工作流\", \"4步稳住多平台技术宣传产出\"],\n  \"tags\": [\"#AI工作流\", \"#独立开发\", \"#自媒体运营\"],\n  \"citedFactIds\": [\"F01\"],\n  \"includedDisclaimerIds\": [\"D01\"],\n  \"cards\": [\n    { \"pageNo\": 1, \"blockType\": \"cover\", \"badge\": \"工程实践\", \"heading\": \"别再靠纯 Prompt 写自媒体\", \"subtitle\": \"4 步搞定异质输入与稳定排版\" },\n    { \"pageNo\": 2, \"blockType\": \"boundary_cta\", \"heading\": \"先说前提\", \"disclaimerIds\": [\"D01\"] }\n  ]\n}"
+}

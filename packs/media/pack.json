@@ -1,0 +1,10 @@
+{
+  "name": "media",
+  "version": "0.1.0",
+  "description": "实验孵化包：通用自媒体多平台内容生产工作流（多源采集归一 → 叙事骨架对齐门 → 小红书/微信公众号组件化确定性渲染）",
+  "minEngineVersion": "2.3.0",
+  "workflowsDir": "workflows",
+  "tasksDir": "atom-tasks",
+  "workflows": ["media-publish"],
+  "atomTasks": ["media-intake", "media-brief", "media-xiaohongshu", "media-wechat"]
+}

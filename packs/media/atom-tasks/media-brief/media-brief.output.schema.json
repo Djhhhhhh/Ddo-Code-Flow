@@ -1,0 +1,37 @@
+{
+  "description": "content-brief.json — 跨平台共享的叙事骨架、证据映射、人设与视觉主题对齐契约",
+  "outputFormat": "json",
+  "document": {
+    "title": "叙事骨架与人设对齐稿（content-brief）",
+    "titleFormat": "固定文本",
+    "description": "经人工确认门锁定的核心论点、节拍、人设与平台差异化指示。"
+  },
+  "jsonFields": [
+    { "name": "schemaVersion", "type": "string", "required": true, "description": "契约版本号（固定 1.0）", "example": "1.0" },
+    { "name": "candidateAngles", "type": "array", "required": true, "description": "2~3 个备选切入角度（title/hook/rationale）" },
+    { "name": "selectedAngle", "type": "object", "required": true, "description": "当前选定角度对象（title/hook/rationale）" },
+    { "name": "thesis", "type": "string", "required": true, "description": "跨平台唯一的一句话核心论点" },
+    { "name": "audience", "type": "string", "required": true, "description": "目标读者画像与核心痛点" },
+    { "name": "voice", "type": "string", "required": true, "description": "选定的人设预设名或自定义 Voice 文件路径" },
+    { "name": "visualTheme", "type": "string", "required": true, "description": "视觉主题（clean-paper / tech-dark / editorial-warm）" },
+    { "name": "platforms", "type": "array", "required": true, "description": "本次启用的目标平台列表（xiaohongshu / wechat）" },
+    { "name": "storyBeats", "type": "array", "required": true, "description": "3~6 个结构化叙事节拍（id/title/keyPoint/factIds/metricIds?/visualIds?）" },
+    { "name": "platformDirectives", "type": "object", "required": false, "description": "各平台差异化创作指示（xiaohongshu / wechat）" },
+    { "name": "redLines", "type": "array", "required": false, "description": "口径红线清单" }
+  ],
+  "sections": [
+    {
+      "heading": "叙事骨架摘要",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "JSON 顶层需包含 candidateAngles、selectedAngle、thesis、audience、voice、visualTheme、platforms、storyBeats"
+    }
+  ],
+  "rules": [
+    "storyBeats 必须包含 3~6 条节拍，且所有 factIds / metricIds / visualIds 必须存在于 evidence-pack.json",
+    "visualTheme 必须为 clean-paper、tech-dark 或 editorial-warm 之一",
+    "不得在 Brief 中编写平台无关的完整长篇正文"
+  ],
+  "example": "{\n  \"schemaVersion\": \"1.0\",\n  \"candidateAngles\": [\n    { \"title\": \"为什么 Agent 工作流需要窄内核 + 生态包\", \"hook\": \"把所有流程塞进内核只会越写越重\", \"rationale\": \"直击工程架构痛点\" },\n    { \"title\": \"我们如何把多平台内容生产做成零依赖 Pack\", \"hook\": \"4 个原子任务搞定异质输入与稳定排版\", \"rationale\": \"偏实战拆解\" }\n  ],\n  \"selectedAngle\": { \"title\": \"我们如何把多平台内容生产做成零依赖 Pack\", \"hook\": \"4 个原子任务搞定异质输入与稳定排版\", \"rationale\": \"偏实战拆解\" },\n  \"thesis\": \"用统一事实 IR + 组件化确定性模板，可在不污染内核的前提下让自媒体产出既灵活又稳定。\",\n  \"audience\": \"关注 AI Coding 与工程自动化的开发者与独立创作者\",\n  \"voice\": \"tech-builder\",\n  \"visualTheme\": \"clean-paper\",\n  \"platforms\": [\"xiaohongshu\", \"wechat\"],\n  \"storyBeats\": [\n    { \"id\": \"B01\", \"title\": \"痛点：异质输入与文风漂移\", \"keyPoint\": \"直给 AI 写文章为什么每次质量不一\", \"factIds\": [\"F01\"] },\n    { \"id\": \"B02\", \"title\": \"解法：三段式事实 IR 与组件排版\", \"keyPoint\": \"事实归一后并行原生创作\", \"factIds\": [\"F01\"] },\n    { \"id\": \"B03\", \"title\": \"边界与取舍\", \"keyPoint\": \"诚实说明适用范围\", \"factIds\": [\"F01\"] }\n  ],\n  \"platformDirectives\": {\n    \"xiaohongshu\": \"强反差封面 + 4~6 张高留白卡片\",\n    \"wechat\": \"按痛点-架构-实证-边界展开深度长文\"\n  },\n  \"redLines\": [\"不编造未实测数据\"]\n}"
+}

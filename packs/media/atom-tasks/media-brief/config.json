@@ -1,0 +1,55 @@
+{
+  "name": "media-brief",
+  "version": "0.1.0",
+  "category": "optional",
+  "desc": "叙事骨架与人设对齐：基于 evidence-pack.json 产出切入角度、核心论点、节拍映射与人设/主题选定，经确认门锁定后放行各平台创作",
+  "positioning": "负责将 evidence-pack.json 提炼为平台无关的结构化叙事骨架与风格配置（content-brief.json）并经人工确认门锁定；不撰写平台无关的完整大长母稿，不直接生成各平台成文与 HTML 排版",
+  "validator": "validate.js",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "生成备选切入角度与叙事骨架 content-brief.json",
+      "type": "action",
+      "output": "content-brief.json"
+    },
+    {
+      "id": "02",
+      "summary": "叙事骨架与人设对齐确认门（同意 / 修改 / 提问 / 驳回）",
+      "type": "human",
+      "output": { "updates": ["content-brief.json"] },
+      "gate": {
+        "options": [
+          { "name": "同意", "desc": "确认论点、证据映射、人设与主题，放行并行平台原生创作", "action": "next --decision 同意" },
+          { "name": "修改", "desc": "按用户意见调整角度、节拍、人设或主题，更新 content-brief.json 后重审", "action": "in-phase" },
+          { "name": "提问", "desc": "只读答疑，不修改 Brief 与确认状态", "action": "in-phase" },
+          { "name": "驳回", "desc": "回滚 media-brief 或上游补采素材", "action": "rollback --stage media-brief" }
+        ]
+      }
+    }
+  ],
+  "configurable": [
+    {
+      "key": "platforms",
+      "desc": "本次启用的自媒体目标平台列表（由 media-publish 启动追问回填，驱动 when 并行裁剪）",
+      "default": ["xiaohongshu", "wechat"]
+    },
+    {
+      "key": "voice",
+      "desc": "写作人设预设（tech-builder / data-analyst / trend-observer / story-retro）或自定义 Voice 文件路径（如 ~/.ddo/media-voices/<name>.md）",
+      "default": "tech-builder"
+    },
+    {
+      "key": "visualTheme",
+      "desc": "声明式视觉样式预设（terminal-dark / clean-paper / editorial-warm，或 ~/.ddo/media-styles/<name>.json 自定义样式）",
+      "default": "terminal-dark"
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "不撰写完整平台无关长母稿，只锁死核心论点、叙事节拍、证据映射与口径红线，把原生文体空间留给各平台任务",
+      "storyBeats 中引用的所有 factIds、metricIds、visualIds 必须真实存在于 evidence-pack.json",
+      "严禁在 content-brief.json 中编造 evidence-pack.json 未登记的数据、结论或视觉资产"
+    ]
+  }
+}

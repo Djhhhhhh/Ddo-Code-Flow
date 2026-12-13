@@ -1,0 +1,21 @@
+{
+  "name": "media-publish",
+  "version": "0.1.0",
+  "description": "通用自媒体多平台内容生产链：media-intake（多源采集归一）→ media-brief（叙事骨架与人设对齐门）→ [小红书 / 微信公众号 按需并行] → reporting",
+  "startup": {
+    "question": "本次要产出哪些自媒体平台物料？",
+    "multiSelect": true,
+    "options": [
+      { "name": "xiaohongshu", "desc": "小红书（≤20字标题 + 正文标签 + 3:4 组件化图文卡片）" },
+      { "name": "wechat", "desc": "微信公众号（长文 Markdown + 可直接粘贴的内联 HTML + 900×383 封面）" }
+    ],
+    "mapToConfig": "media-brief.platforms"
+  },
+  "stages": [
+    { "task": "media-intake", "dependOn": [] },
+    { "task": "media-brief", "dependOn": ["media-intake"] },
+    { "task": "media-xiaohongshu", "dependOn": ["media-brief"], "when": { "config": "media-brief.platforms", "includes": "xiaohongshu" } },
+    { "task": "media-wechat", "dependOn": ["media-brief"], "when": { "config": "media-brief.platforms", "includes": "wechat" } },
+    { "task": "reporting", "dependOn": ["media-xiaohongshu", "media-wechat"] }
+  ]
+}
