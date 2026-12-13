@@ -6,21 +6,22 @@
 ## 相位 01：原生创作、确定性渲染与校验
 
 1. **按小红书原生节奏创作**：
-   - 遵循上方注入的**反 AI 味基线**与**生效人设**，围绕 `content-brief.json` 的核心论点与叙事节拍展开；
-   - **视觉先导、外框稳、内芯活**：不要照搬长文段落，也不要每页都堆同一种竖排清单！将核心内容拆解为 `2~12` 张 3:4 卡片（推荐 5~7 张），按每页表达意图切换异化版式（推荐节奏 `cover → compare → flow / bento → metric_table → boundary_cta`，避免连续 3 页重复同一版式）：
-     - `cover`（Hero Hook 英雄封面）：大号主标 + 导语 + `stats[]`（3 列发光数字带）+ `flowNodes[]`（紧凑流程节点链），不在封面堆长清单；
-     - `compare`（Split Comparison 左右对照）：填 `compare: { left: { label, items }, right: { label, items } }`，专治 Before/After 或方案取舍；
-     - `flow`（Step Flow 纵向管线）：填 `steps: [{ num, title, badge?, detail }]`，专治架构流程与步骤拆解；
-     - `bento`（Bento Grid 便当盒网格）：填 `tiles: [{ tag?, title, stat?, detail, span?: 1|2 }]`，专治多维亮点/避坑合集；
-     - `metric_table`（KPI + Matrix）：填 `kpis?: [{ value, delta?, label }]` + `metricId`，上方大数抓焦点、下方明细对照表；
-     - `insight`（Pull-Quote 金句卡）、`checklist`（无框虚线清单）、`visual_proof`（截图窗，填 `visualId`）、`boundary_cta`（前提说明与自然收尾，**不要自行编造反问句**）。
-   - **去 AI 味标题与收尾纪律**：`kicker` / `heading` / `noteTitle` 使用自然克制的真实表达（如 `01 / OVERVIEW`、`先说前提`、`这版还没做什么`），**禁止把「诚实边界」「互动」「痛点」等内部流程术语硬塞成给读者看的标题**；**严禁自行设计反问句或评论区互动钩子**，仅当用户显式提供时才写入 `ctaQuestion`。
+   - 遵循上方注入的**反 AI 味基线**（含反作者自嗨、量化归位、零自编反问）与**生效人设**，围绕 `content-brief.json` 的核心论点与叙事节拍展开；
+   - **视觉先导、外框稳、内芯活、杜绝半屏空洞**：不要照搬长文段落，也不要每页都堆同一种竖排清单！将核心内容拆解为 `2~12` 张 3:4 卡片（推荐 5~7 张），按每页表达意图切换异化版式（产品/开源分享推荐节奏：`cover → flow → visual_proof → metric_table → bento → boundary_cta`，避免连续 3 页重复同一版式）：
+     - `cover`（**痛点与纯价值首屏**）：大号主标 + 人话导语 + 紧凑中文 `flowNodes[]` 流程带 + 下半屏 `bento[]`（推荐 `1` 宽主格 `span: 2` + `2` 并列用户价值贴片，拉满首屏信息密度并让陌生人 2 秒看懂）。**严禁把作者视角的重构统计（如净删代码行、提交数）放进封面 `stats[]`**；仅当数字是读者一眼可感知的强外部收益（如耗时对比、评测通过率）时才使用 `stats[]`；
+     - `flow`（**Step Flow 纵向管线**）：填 `steps: [{ num, title, badge?, accent?, detail }]`，专治「输入命令后真实怎么跑」的 3~4 步具象体验拆解，比干瘪的双列口号更有代入感；
+     - `visual_proof`（**完整架构/成果大图**）：填 `visualId` 完整呈现架构图或界面截图（不裁剪），下方配 2~3 行简短 `body` 白话导读，帮助读者一眼看懂结构并保持画幅饱满；
+     - `metric_table`（**KPI + Matrix 量化演进**）：填 `kpis?: [{ value, delta?, label }]` + `metricId`，把真实量化数据放在这里提供可信度（正向瘦身/优化用 `✓` 绿标，避免误触发红色负向视觉）；
+     - `bento`（**Bento Grid 便当盒网格**）：填 `tiles: [{ tag?, title, stat?, detail, span?: 1|2, accent? }]`，专治多维亮点、生态玩法与真实案例实证（可配简短 `takeaway`）；
+     - `compare`（Split Comparison 左右对照，适合场景明确、条目具象的强对照）、`insight`（Pull-Quote 金句卡）、`checklist`（无框虚线清单）；
+     - `boundary_cta`（**上手与前提收尾**）：搭配简短 `body`（1 分钟上手指引）+ `disclaimerIds` + `items` 收口贴片（控制 `body + items` 总字数 ≤ 140 字以避开拥挤告警），既充实又克制，**严禁自行编造反问句**。
+   - **去 AI 味标题与收尾纪律**：`kicker` / `heading` / `noteTitle` 使用自然克制的真实表达（如 `QUICK START`、`1 分钟上手，顺便说清适用边界`），**禁止把「诚实边界」「互动」「痛点」等内部流程术语硬塞成给读者看的标题**；**严禁自行设计反问句或评论区互动钩子**，仅当用户显式提供时才写入 `ctaQuestion`。
    - 主标题硬限 **≤ 20 字符**；准备 `≥ 3` 个备选标题与 `tags[]` 标签；若 `evidence-pack.json` 含 `mandatory: true` 声明，必须全部写入 `includedDisclaimerIds` 并在末卡 `boundary_cta` 与 `note.md` 中完整呈现。
 2. **落盘结构化内容与文字包**：
    - 写入 `<runDir>/xhs-content.json`（严格符合下方注入的字段契约）；
-   - 写入 `<runDir>/note.md`（人读文字包：主标题、备选标题、小红书正文、话题标签、评论区置顶提问及强制边界声明）。
+   - 写入 `<runDir>/note.md`（人读文字包：主标题、备选标题、小红书正文、强制前提说明与话题标签，不自编评论区反问）。
 3. **执行确定性渲染脚本**：运行下方注入的 `node "<packDir>/scripts/render.js" --platform xiaohongshu --run-dir "<runDir>" ...` 命令，生成 `xiaohongshu-cards/*-3x4.html`（可选 `.png`）与 `render-meta-xiaohongshu.json`。
-4. **校验与推进**：运行 `validate`（注意检查 stderr 的 `[校验提示]` 并在送审时如实呈现），通过后推进至 `02:human` 确认门。
+4. **视觉自检、校验与推进**：若已导出 PNG，送审前须逐张查看渲染图（排查下半屏空洞、英文参数断行、溢出或架构图不完整）；运行 `validate`（注意检查 stderr 的 `[校验提示]` 并在送审时如实呈现），通过后推进至 `02:human` 确认门。
 <!-- /phase:01 -->
 
 <!-- @phase:02 -->

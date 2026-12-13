@@ -11,9 +11,10 @@
     { "name": "candidateAngles", "type": "array", "required": true, "description": "2~3 个备选切入角度（title/hook/rationale）" },
     { "name": "selectedAngle", "type": "object", "required": true, "description": "当前选定角度对象（title/hook/rationale）" },
     { "name": "thesis", "type": "string", "required": true, "description": "跨平台唯一的一句话核心论点" },
+    { "name": "strangerPitch", "type": "string", "required": false, "description": "面向从未听说过该项目的陌生读者的一句话人话定位（它是什么、装在哪、解决什么日常痛点，严禁内部黑话；缺失触发软提示）" },
     { "name": "audience", "type": "string", "required": true, "description": "目标读者画像与核心痛点" },
     { "name": "voice", "type": "string", "required": true, "description": "选定的人设预设名或自定义 Voice 文件路径" },
-    { "name": "visualTheme", "type": "string", "required": true, "description": "视觉主题（clean-paper / tech-dark / editorial-warm）" },
+    { "name": "visualTheme", "type": "string", "required": true, "description": "视觉主题（terminal-dark / clean-paper / editorial-warm 或自定义样式名）" },
     { "name": "platforms", "type": "array", "required": true, "description": "本次启用的目标平台列表（xiaohongshu / wechat）" },
     { "name": "storyBeats", "type": "array", "required": true, "description": "3~6 个结构化叙事节拍（id/title/keyPoint/factIds/metricIds?/visualIds?）" },
     { "name": "platformDirectives", "type": "object", "required": false, "description": "各平台差异化创作指示（xiaohongshu / wechat）" },
@@ -30,8 +31,9 @@
   ],
   "rules": [
     "storyBeats 必须包含 3~6 条节拍，且所有 factIds / metricIds / visualIds 必须存在于 evidence-pack.json",
-    "visualTheme 必须为 clean-paper、tech-dark 或 editorial-warm 之一",
+    "visualTheme 必须为已注册主题（terminal-dark / clean-paper / editorial-warm 等）",
+    "建议填写 strangerPitch（陌生读者 3 秒听懂的一句话定位），且不得把作者视角重构数据放进首屏卖点",
     "不得在 Brief 中编写平台无关的完整长篇正文"
   ],
-  "example": "{\n  \"schemaVersion\": \"1.0\",\n  \"candidateAngles\": [\n    { \"title\": \"为什么 Agent 工作流需要窄内核 + 生态包\", \"hook\": \"把所有流程塞进内核只会越写越重\", \"rationale\": \"直击工程架构痛点\" },\n    { \"title\": \"我们如何把多平台内容生产做成零依赖 Pack\", \"hook\": \"4 个原子任务搞定异质输入与稳定排版\", \"rationale\": \"偏实战拆解\" }\n  ],\n  \"selectedAngle\": { \"title\": \"我们如何把多平台内容生产做成零依赖 Pack\", \"hook\": \"4 个原子任务搞定异质输入与稳定排版\", \"rationale\": \"偏实战拆解\" },\n  \"thesis\": \"用统一事实 IR + 组件化确定性模板，可在不污染内核的前提下让自媒体产出既灵活又稳定。\",\n  \"audience\": \"关注 AI Coding 与工程自动化的开发者与独立创作者\",\n  \"voice\": \"tech-builder\",\n  \"visualTheme\": \"clean-paper\",\n  \"platforms\": [\"xiaohongshu\", \"wechat\"],\n  \"storyBeats\": [\n    { \"id\": \"B01\", \"title\": \"痛点：异质输入与文风漂移\", \"keyPoint\": \"直给 AI 写文章为什么每次质量不一\", \"factIds\": [\"F01\"] },\n    { \"id\": \"B02\", \"title\": \"解法：三段式事实 IR 与组件排版\", \"keyPoint\": \"事实归一后并行原生创作\", \"factIds\": [\"F01\"] },\n    { \"id\": \"B03\", \"title\": \"边界与取舍\", \"keyPoint\": \"诚实说明适用范围\", \"factIds\": [\"F01\"] }\n  ],\n  \"platformDirectives\": {\n    \"xiaohongshu\": \"强反差封面 + 4~6 张高留白卡片\",\n    \"wechat\": \"按痛点-架构-实证-边界展开深度长文\"\n  },\n  \"redLines\": [\"不编造未实测数据\"]\n}"
+  "example": "{\n  \"schemaVersion\": \"1.0\",\n  \"candidateAngles\": [\n    { \"title\": \"AI 写大需求老像开盲盒？装个只管流程的开源 Skill\", \"hook\": \"不用靠越来越长的 Prompt 硬控，先对齐需求再改代码\", \"rationale\": \"痛点破冰，陌生开发者 2 秒能懂\" },\n    { \"title\": \"把多平台内容生产做成零依赖工作流\", \"hook\": \"4 步搞定多源事实采集与双平台排版\", \"rationale\": \"偏实战拆解\" }\n  ],\n  \"selectedAngle\": { \"title\": \"AI 写大需求老像开盲盒？装个只管流程的开源 Skill\", \"hook\": \"不用靠越来越长的 Prompt 硬控，先对齐需求再改代码\", \"rationale\": \"痛点破冰，陌生开发者 2 秒能懂\" },\n  \"thesis\": \"把不该模型自由发挥的流程约束交给本地确定性脚本，让 AI 写大需求少抽卡、先对齐、可续跑。\",\n  \"strangerPitch\": \"装进 Claude Code / Codex 的零依赖开源流程 Skill：输入命令后按步骤对齐需求、关键节点等你拍板再改代码，支持自动隔分支和关窗续跑。\",\n  \"audience\": \"日常使用 AI Coding Agent 写中重度需求的开发者\",\n  \"voice\": \"tech-builder\",\n  \"visualTheme\": \"terminal-dark\",\n  \"platforms\": [\"xiaohongshu\", \"wechat\"],\n  \"storyBeats\": [\n    { \"id\": \"B01\", \"title\": \"为什么靠长 Prompt 写大需求老翻车\", \"keyPoint\": \"规矩堆满互相稀释、没对齐就乱改文件\", \"factIds\": [\"F01\"] },\n    { \"id\": \"B02\", \"title\": \"真实 4 步跑法与隔离续跑\", \"keyPoint\": \"按阶段给约束 + 人工确认门 + Worktree 隔离\", \"factIds\": [\"F01\"] },\n    { \"id\": \"B03\", \"title\": \"上手方式与适用前提\", \"keyPoint\": \"诚实说明适合与不适合的场景\", \"factIds\": [\"F01\"] }\n  ],\n  \"platformDirectives\": {\n    \"xiaohongshu\": \"首屏去重构数字、用痛点大标+中文流程带+价值贴片填满画布，后续按真实跑法→架构图→量化对照→亮点实证→上手前提展开\",\n    \"wechat\": \"痛点破冰 + 清爽开放式长文，每段标 1~2 处 **重点** 与 `命令`，量化留在演进对照节\"\n  },\n  \"redLines\": [\"首屏不放作者视角重构统计\", \"不编造未实测数据\", \"不自编结尾反问句\"]\n}"
 }

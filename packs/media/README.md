@@ -22,7 +22,7 @@ node tools/cli.js run start --workflow media-publish --title "你的选题标题
 ## 声明式视觉样式体系（可持续迭代）
 
 全部视觉规范与令牌抽离在 `shared/styles/`（规范源见 `shared/styles/style-spec.md`，内置预设位于 `shared/styles/presets/`）：
-- **`terminal-dark`**（默认，兼容别名 `tech-dark`）：对齐新版 `docs/index.html` 的开放式编辑级暗黑终端美学（`#050810` 深空画布 + 双环境光 52px 微网格 + 去框套框发丝分隔线 + 电光青 `#2EE6C5` / 洋红 `#F455B8` + 公众号 900px 全内联 `<span leaf="">` 粘贴加固）；
+- **`terminal-dark`**（默认，兼容别名 `tech-dark`）：对齐新版 `docs/index.html` 的开放式编辑级暗黑终端美学（`#050810` 深空画布 + 52px 蓝图网格与青/洋红 DAG 光晕背景 + 去框套框发丝分隔线 + 电光青 `#2EE6C5` / 洋红 `#F455B8` + 公众号 900px Base64 SVG 同源背景、`**重点**`/`` `代码` `` 内联高亮与 `<span leaf="">` 粘贴加固）；
 - **`clean-paper`**：素雅浅色纸感，适合通用长文；
 - **`editorial-warm`**：暖调刊物，适合故事复盘。
 

@@ -26,8 +26,9 @@
   ],
   "rules": [
     "title 码点长度必须 ≤ 20；cards 数量须在 2~12 之间",
+    "cover 首页应通过 flowNodes + bento[]（2~3 张用户价值贴片）填满画幅避免下半屏空洞，严禁把作者视角重构数据（净删行数/提交数）塞入封面 stats[]",
     "所有 citedFactIds / metricId / visualId / disclaimerIds 必须存在于 evidence-pack.json",
     "evidence-pack.json 中所有 mandatory: true 的声明必须全部纳入 includedDisclaimerIds 并写入 boundary_cta 卡片与 note.md"
   ],
-  "example": "{\n  \"title\": \"别再靠纯Prompt写自媒体了\",\n  \"altTitles\": [\"AI写小红书总是AI味？这招搞定\", \"把自媒体流程做成零依赖工作流\", \"4步稳住多平台技术宣传产出\"],\n  \"tags\": [\"#AI工作流\", \"#独立开发\", \"#自媒体运营\"],\n  \"citedFactIds\": [\"F01\"],\n  \"includedDisclaimerIds\": [\"D01\"],\n  \"cards\": [\n    { \"pageNo\": 1, \"blockType\": \"cover\", \"badge\": \"工程实践\", \"heading\": \"别再靠纯 Prompt 写自媒体\", \"subtitle\": \"4 步搞定异质输入与稳定排版\" },\n    { \"pageNo\": 2, \"blockType\": \"boundary_cta\", \"heading\": \"先说前提\", \"disclaimerIds\": [\"D01\"] }\n  ]\n}"
+  "example": "{\n  \"title\": \"AI写需求老翻车？装个开源流程Skill\",\n  \"altTitles\": [\"写代码别再靠长Prompt硬控AI了\", \"一个只管流程的AI编程Skill更新了\", \"让ClaudeCode先对齐再改代码\"],\n  \"tags\": [\"#AI编程\", \"#工作流\", \"#开源工具\"],\n  \"citedFactIds\": [\"F01\"],\n  \"includedDisclaimerIds\": [\"D01\"],\n  \"cards\": [\n    {\n      \"pageNo\": 1,\n      \"blockType\": \"cover\",\n      \"eyebrow\": \"CLAUDE CODE · CODEX · OPENCODE\",\n      \"heading\": \"AI 写大需求老像开盲盒？\\n装个只管流程的开源 Skill\",\n      \"subtitle\": \"不用往 Prompt 里越塞越多规矩，先对齐需求、等你拍板再改代码\",\n      \"flowNodes\": [\"对齐需求\", \"方案拍板\", \"隔离写码\", \"验收交付\"],\n      \"bento\": [\n        { \"tag\": \"STOP PROMPT BLOAT\", \"title\": \"少堆长 Prompt 约束，告别生成抽卡\", \"detail\": \"按阶段只喂当前一步所需规则，产出更稳不跑偏。\", \"span\": 2 },\n        { \"tag\": \"HUMAN GATE\", \"accent\": \"magenta\", \"title\": \"你不点头，绝不乱改代码\", \"detail\": \"关键节点强制暂停等你确认。\" },\n        { \"tag\": \"RESUMABLE\", \"title\": \"自动隔分支，关窗能续跑\", \"detail\": \"零依赖即装，普通聊天绝不打扰。\" }\n      ]\n    },\n    {\n      \"pageNo\": 2,\n      \"blockType\": \"boundary_cta\",\n      \"heading\": \"1 分钟上手，顺便说清前提\",\n      \"body\": \"克隆到宿主 skills 目录即装即用。\",\n      \"noteTitle\": \"使用前先看清前提\",\n      \"disclaimerIds\": [\"D01\"]\n    }\n  ]\n}"
 }

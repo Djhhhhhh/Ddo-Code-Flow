@@ -94,6 +94,21 @@ module.exports = function validateMediaXiaohongshu({ runDir, projectRoot, state 
     if (card.visualId) visualIds.push(card.visualId);
     if (Array.isArray(card.disclaimerIds)) allDisclaimerIds.push(...card.disclaimerIds);
 
+    if (card.blockType === 'cover') {
+      const hasLowerContent = (Array.isArray(card.bento) && card.bento.length > 0)
+        || (Array.isArray(card.items) && card.items.length > 0)
+        || Boolean(String(card.body || '').trim());
+      if (!hasLowerContent) {
+        warnings.push(`第 ${pageNo} 张封面缺少下半屏内容（建议补充 bento[] 用户价值贴片），容易出现半屏空洞`);
+      }
+      if (Array.isArray(card.stats) && card.stats.length) {
+        const statText = card.stats.map((s) => `${s && s.value || ''} ${s && s.label || ''}`).join(' ');
+        if (/净减|净删|commits?|提交数?|重构行|代码行|删除\s*\d+/i.test(statText)) {
+          warnings.push(`第 ${pageNo} 张封面 stats[] 疑似包含作者视角重构统计，建议撤出首屏、改放至 metric_table 演进对照页`);
+        }
+      }
+    }
+
     const extraTexts = [];
     if (card.quote) extraTexts.push(card.quote);
     if (card.takeaway) extraTexts.push(card.takeaway);

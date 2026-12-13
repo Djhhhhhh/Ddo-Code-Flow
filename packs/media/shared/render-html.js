@@ -56,8 +56,12 @@ function typoOf(style) {
 
 function dirColor(cellText, c) {
   const s = String(cellText || '');
-  if (s.includes('▲') || s.includes('✓')) return c.positive;
-  if (s.includes('▼') || s.includes('✗')) return c.negative;
+  if (s.includes('✓') || s.includes('▲')) return c.positive;
+  if (s.includes('▼')) {
+    if (/克制|精简|精炼|瘦身|减负|降本|提速|省时|减少|收缩|-\d+%/.test(s)) return c.positive;
+    return c.negative;
+  }
+  if (s.includes('✗')) return c.negative;
   if (s.includes('◆')) return c.neutral;
   return c.ink;
 }
@@ -77,6 +81,34 @@ function assertSafeAssetRelative(runDir, htmlRelDir, asset) {
 function leaf(text, useLeaf) {
   const escaped = escapeHtml(text);
   return useLeaf ? `<span leaf="">${escaped}</span>` : escaped;
+}
+
+/** 微信公众号轻量内联重点渲染：先全量 HTML 转义，再将 **重点**（兼容内部嵌套 `命令`）与 `命令` 渲染为高对比内联强调与克制深灰蓝无框等宽样式（粘贴安全）。 */
+function richLeaf(text, useLeaf, style) {
+  const c = (style && style.colors) || {};
+  const f = (style && style.fonts) || {};
+  const raw = String(text == null ? '' : text);
+  if (!raw.includes('**') && !raw.includes('`')) return leaf(raw, useLeaf);
+  const isDark = /^#0|^#1/.test(String(c.bg || ''));
+  const codeBg = isDark ? '#142034' : (c.surface || '#F1F5F9');
+  const codeCol = isDark ? '#DCE9FA' : (c.ink || '#0F172A');
+  const renderCodeSpans = (segment) => {
+    if (!segment.includes('`')) return leaf(segment, useLeaf);
+    return segment.split(/(`[^`\n]+`)/g).filter(Boolean).map((sub) => {
+      if (sub.startsWith('`') && sub.endsWith('`') && sub.length > 2) {
+        const inner = sub.slice(1, -1);
+        return `<code style="font-family:${f.mono || 'monospace'};font-size:12.5px;padding:1px 6px;margin:0 2px;background:${codeBg};border-radius:4px;color:${codeCol};">${leaf(inner, useLeaf)}</code>`;
+      }
+      return leaf(sub, useLeaf);
+    }).join('');
+  };
+  return raw.split(/(\*\*[^*\n]+\*\*)/g).filter(Boolean).map((tok) => {
+    if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+      const inner = tok.slice(2, -2);
+      return `<strong style="color:${c.ink || '#EDF3FF'};font-weight:700;padding:0 2px;border-bottom:1px solid ${c.accentLine || '#195B55'};">${renderCodeSpans(inner)}</strong>`;
+    }
+    return renderCodeSpans(tok);
+  }).join('');
 }
 
 /**
@@ -634,10 +666,11 @@ function renderXhsCardBody(card, idx, style, runDir) {
   if (type === 'visual_proof' && card.visualId && idx.visuals.has(card.visualId)) {
     const asset = idx.visuals.get(card.visualId);
     const relSrc = assertSafeAssetRelative(runDir, 'xiaohongshu-cards', asset);
+    const imgMaxH = (card.body || card.takeaway) ? 640 : 780;
     const chromeBar = d.showMacWindowChrome
       ? `<div style="display:flex;align-items:center;gap:10px;padding:12px 20px;background:${c.panelHeadBg || c.surface};border-bottom:1px solid ${line};font-family:${f.mono};font-size:14px;color:${c.dim};"><span style="width:10px;height:10px;border-radius:50%;background:#F87171;"></span><span style="width:10px;height:10px;border-radius:50%;background:#F5B942;"></span><span style="width:10px;height:10px;border-radius:50%;background:#34D399;"></span><span style="margin-left:8px;">${escapeHtml(asset.caption || asset.path)}</span></div>`
       : '';
-    contentParts.push(`<div style="background:${c.panelBg || c.surfaceDeep};border:1px solid ${c.panelBorder || line};border-radius:${l.cardRadius || '14px'};box-shadow:0 24px 64px rgba(0,0,0,0.45);overflow:hidden;">${chromeBar}<div style="padding:18px;text-align:center;"><img src="${escapeHtml(relSrc)}" alt="${escapeHtml(asset.caption || asset.id)}" style="max-width:100%;max-height:620px;border-radius:8px;display:block;margin:0 auto;" /></div></div>`);
+    contentParts.push(`<div style="background:${c.panelBg || c.surfaceDeep};border:1px solid ${c.panelBorder || line};border-radius:${l.cardRadius || '14px'};box-shadow:0 24px 64px rgba(0,0,0,0.45);overflow:hidden;">${chromeBar}<div style="padding:18px;text-align:center;"><img src="${escapeHtml(relSrc)}" alt="${escapeHtml(asset.caption || asset.id)}" style="max-width:100%;max-height:${imgMaxH}px;border-radius:8px;display:block;margin:0 auto;" /></div></div>`);
   }
 
   if (card.body && type !== 'insight') {
@@ -894,7 +927,7 @@ function renderFlowWechat(rawSteps, style, useLeaf) {
       + `</td>`
       + `<td style="vertical-align:top;padding:13px 0;${sep}">`
       + `<p style="margin:0;font-size:14.5px;font-weight:700;line-height:1.45;color:${c.ink};">${leaf(st.title, useLeaf)}${st.badge ? `　<span style="font-family:${f.mono};font-size:11px;color:${st.accent};font-weight:600;letter-spacing:0.5px;">${leaf(st.badge.toUpperCase(), useLeaf)}</span>` : ''}</p>`
-      + (st.detail ? `<p style="margin:5px 0 0;font-size:13.5px;line-height:1.78;color:${c.body};">${leaf(st.detail, useLeaf)}</p>` : '')
+      + (st.detail ? `<p style="margin:5px 0 0;font-size:13.5px;line-height:1.78;color:${c.body};">${richLeaf(st.detail, useLeaf, style)}</p>` : '')
       + `</td></tr>`;
   }).join('');
   return `<table style="width:100%;border-collapse:collapse;margin:10px 0 16px;border-top:1px solid ${c.line};">${rows}</table>`;
@@ -963,6 +996,158 @@ function renderKpiRowWechat(kpis, style, useLeaf) {
 }
 
 /**
+ * 公众号专用：将与小红书同源的暗空网格、顶部/底部青洋红环境光晕与贝塞尔 DAG 波浪打包为内联 Base64 SVG 背景图（
+ * 无 <svg> HTML 标签、无 CSS gradient()、无 <style>，保留纯色 background-color 降级兜底，兼容微信编辑器）。
+ */
+function buildWechatCosmicBackdrops(style) {
+  const d = style.decorations || {};
+  const c = style.colors || {};
+  const f = style.fonts || {};
+  if (!d.ambientGlow && !d.gridOverlay && !d.dagBackdrop) {
+    return { canvasBgStyle: `background-color:${c.bg};`, heroBgStyle: '', footerBgStyle: '' };
+  }
+  const toDataUri = (svg) => `url(data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')})`;
+  const gs = parseInt(String(d.gridSize || '52'), 10) || 52;
+
+  // 1) 全文纵向无缝循环暗空画布（900×780：52px 蓝图网格 + 交替柔和青/洋红光晕 + 边缘轻 DAG 曲线与稀疏星尘，让中段阅读不再发素）
+  const midTileH = 780;
+  const gridLines = [];
+  if (d.gridOverlay) {
+    for (let x = 0; x <= 900; x += gs) {
+      gridLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${midTileH}" stroke="${c.gridLine || 'rgba(148,179,224,0.045)'}" stroke-width="1"/>`);
+    }
+    for (let y = 0; y <= midTileH; y += gs) {
+      gridLines.push(`<line x1="0" y1="${y}" x2="900" y2="${y}" stroke="${c.gridLine || 'rgba(148,179,224,0.045)'}" stroke-width="1"/>`);
+    }
+    for (let x = gs; x < 900; x += gs * 2) {
+      for (let y = gs; y < midTileH; y += gs * 2) {
+        gridLines.push(`<circle cx="${x}" cy="${y}" r="1.15" fill="${c.accent}" opacity="0.16"/>`);
+      }
+    }
+  }
+  const midAscii = [];
+  if (d.asciiField) {
+    const glyphs = ['·', ':', '+', '◆'];
+    const edgeCoords = [
+      [22, 110], [872, 150], [34, 310], [856, 380], [26, 540], [876, 610], [840, 210], [48, 690],
+    ];
+    edgeCoords.forEach(([ax, ay], idx) => {
+      const ch = glyphs[idx % glyphs.length];
+      const col = ch === '◆' ? c.accent : (idx % 3 === 1 ? c.state : c.dim);
+      midAscii.push(`<text x="${ax}" y="${ay}" fill="${col}" opacity="0.18" font-size="12">${ch}</text>`);
+    });
+  }
+  const midTileSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="${midTileH}" viewBox="0 0 900 ${midTileH}">`
+    + `<defs>`
+    + `<radialGradient id="mgl" cx="8%" cy="28%" r="46%"><stop offset="0%" stop-color="${c.accent}" stop-opacity="0.11"/><stop offset="60%" stop-color="${c.accent}" stop-opacity="0.025"/><stop offset="100%" stop-color="${c.accent}" stop-opacity="0"/></radialGradient>`
+    + `<radialGradient id="mgr" cx="92%" cy="74%" r="46%"><stop offset="0%" stop-color="${c.state}" stop-opacity="0.10"/><stop offset="60%" stop-color="${c.state}" stop-opacity="0.02"/><stop offset="100%" stop-color="${c.state}" stop-opacity="0"/></radialGradient>`
+    + `<linearGradient id="md1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${c.accent}" stop-opacity="0"/><stop offset="50%" stop-color="${c.accent}" stop-opacity="0.18"/><stop offset="100%" stop-color="${c.accent}" stop-opacity="0"/></linearGradient>`
+    + `<linearGradient id="md2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${c.state}" stop-opacity="0"/><stop offset="50%" stop-color="${c.state}" stop-opacity="0.16"/><stop offset="100%" stop-color="${c.state}" stop-opacity="0"/></linearGradient>`
+    + `</defs>`
+    + (d.ambientGlow ? `<rect width="900" height="${midTileH}" fill="url(#mgl)"/><rect width="900" height="${midTileH}" fill="url(#mgr)"/>` : '')
+    + (gridLines.length ? `<g>${gridLines.join('')}</g>` : '')
+    + (d.dagBackdrop
+      ? `<g fill="none" stroke-linecap="round">`
+        + `<path d="M -20 190 C 120 190, 180 120, 310 120 C 480 120, 620 260, 920 260" stroke="url(#md1)" stroke-width="1.2"/>`
+        + `<path d="M -20 610 C 210 610, 360 510, 560 510 C 710 510, 790 580, 920 580" stroke="url(#md2)" stroke-width="1.15"/>`
+        + `<circle cx="310" cy="120" r="3" fill="${c.accent}" opacity="0.34"/>`
+        + `<rect x="556" y="506" width="8" height="8" rx="1" transform="rotate(45 560 510)" fill="${c.state}" opacity="0.32"/>`
+        + `</g>`
+      : '')
+    + (midAscii.length ? `<g font-family="${escapeHtml(f.mono || 'monospace')}" text-anchor="middle">${midAscii.join('')}</g>` : '')
+    + `</svg>`;
+  const canvasBgStyle = (d.gridOverlay || d.ambientGlow)
+    ? `background-color:${c.bg};background-image:${toDataUri(midTileSvg)};background-repeat:repeat-y;background-position:top center;background-size:100% ${midTileH}px;`
+    : `background-color:${c.bg};`;
+
+  // 2) 首屏顶部：左上青光晕 + 右侧洋红/蓝光晕 + 右侧锁定位 DAG 弧线与发光节点（与小红书 Page 1 顶部同源）
+  const heroAscii = [];
+  if (d.asciiField) {
+    const glyphs = ['·', ':', '+', '#', '◆'];
+    for (let gx = 540; gx <= 876; gx += 42) {
+      for (let gy = 26; gy <= 270; gy += 38) {
+        const wave = Math.sin(gx * 0.015 + gy * 0.02);
+        if (wave < 0.08) continue;
+        const ch = glyphs[Math.abs(gx + gy) % glyphs.length];
+        const col = ch === '◆' ? c.accent : (ch === '#' ? c.state : c.dim);
+        heroAscii.push(`<text x="${gx}" y="${gy}" fill="${col}" opacity="${(0.08 + wave * 0.12).toFixed(2)}" font-size="12">${ch}</text>`);
+      }
+    }
+  }
+  const heroSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="320" viewBox="0 0 900 320">`
+    + `<defs>`
+    + `<radialGradient id="hcg" cx="14%" cy="6%" r="58%"><stop offset="0%" stop-color="${c.accent}" stop-opacity="0.22"/><stop offset="55%" stop-color="${c.accent}" stop-opacity="0.06"/><stop offset="100%" stop-color="${c.accent}" stop-opacity="0"/></radialGradient>`
+    + `<radialGradient id="hmg" cx="88%" cy="48%" r="44%"><stop offset="0%" stop-color="${c.state}" stop-opacity="0.16"/><stop offset="60%" stop-color="${c.state}" stop-opacity="0.04"/><stop offset="100%" stop-color="${c.state}" stop-opacity="0"/></radialGradient>`
+    + `<linearGradient id="hc1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="${c.accent}" stop-opacity="0"/><stop offset="30%" stop-color="${c.accent}" stop-opacity="0.38"/><stop offset="85%" stop-color="${c.accent}" stop-opacity="0.28"/><stop offset="100%" stop-color="${c.accent}" stop-opacity="0"/></linearGradient>`
+    + `<linearGradient id="hm1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="${c.state}" stop-opacity="0"/><stop offset="35%" stop-color="${c.state}" stop-opacity="0.30"/><stop offset="85%" stop-color="${c.state}" stop-opacity="0.22"/><stop offset="100%" stop-color="${c.state}" stop-opacity="0"/></linearGradient>`
+    + `<filter id="hgl" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="4.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
+    + `</defs>`
+    + (d.ambientGlow ? `<rect width="900" height="320" fill="url(#hcg)"/><rect width="900" height="320" fill="url(#hmg)"/>` : '')
+    + (heroAscii.length ? `<g font-family="${escapeHtml(f.mono || 'monospace')}" text-anchor="middle">${heroAscii.join('')}</g>` : '')
+    + (d.dagBackdrop
+      ? `<g fill="none" stroke-linecap="round">`
+        + `<path d="M 320 236 C 470 236, 540 88, 690 88 C 790 88, 840 144, 920 144" stroke="url(#hc1)" stroke-width="1.5"/>`
+        + `<path d="M 420 132 C 540 132, 625 202, 748 202 C 825 202, 865 128, 920 128" stroke="url(#hm1)" stroke-width="1.25"/>`
+        + `</g>`
+        + `<g filter="url(#hgl)">`
+        + `<circle cx="690" cy="88" r="4.2" fill="${c.accent}" opacity="0.86"/>`
+        + `<circle cx="690" cy="88" r="13" fill="${c.accent}" opacity="0.16"/>`
+        + `<rect x="742" y="196" width="11" height="11" rx="1.5" transform="rotate(45 748 202)" fill="${c.state}" opacity="0.84"/>`
+        + `<circle cx="748" cy="202" r="14" fill="${c.state}" opacity="0.14"/>`
+        + `</g>`
+      : '')
+    + `</svg>`;
+
+  // 3) 底部地平线：与小红书底部同源的青/洋红双波浪 DAG + 发光节点 + ASCII 星尘地平线
+  const footAscii = [];
+  if (d.asciiField) {
+    const glyphs = ['·', ':', '+', '#', '◆', '0', '1'];
+    for (let gx = 32; gx <= 868; gx += 44) {
+      for (let gy = 54; gy <= 228; gy += 36) {
+        const depth = (gy - 40) / 200;
+        const wave = Math.sin(gx * 0.01) * 0.5 + Math.cos(gy * 0.016) * 0.5;
+        if (wave < -0.15 && depth < 0.5) continue;
+        const idx = Math.abs(Math.round(gx * 0.09 + gy * 0.05)) % glyphs.length;
+        const ch = glyphs[idx];
+        const col = ch === '#' && gx > 420 ? c.state : (ch === '◆' || (ch === '+' && wave > 0.4) ? c.accent : c.dim);
+        footAscii.push(`<text x="${gx}" y="${gy}" fill="${col}" opacity="${Math.min(0.26, Math.max(0.05, depth * 0.2 + wave * 0.06)).toFixed(2)}" font-size="12">${ch}</text>`);
+      }
+    }
+  }
+  const footerSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="240" viewBox="0 0 900 240">`
+    + `<defs>`
+    + `<radialGradient id="fcg" cx="22%" cy="88%" r="54%"><stop offset="0%" stop-color="${c.accent}" stop-opacity="0.16"/><stop offset="65%" stop-color="${c.accent}" stop-opacity="0.03"/><stop offset="100%" stop-color="${c.accent}" stop-opacity="0"/></radialGradient>`
+    + `<radialGradient id="fmg" cx="84%" cy="86%" r="54%"><stop offset="0%" stop-color="${c.state}" stop-opacity="0.19"/><stop offset="62%" stop-color="${c.state}" stop-opacity="0.04"/><stop offset="100%" stop-color="${c.state}" stop-opacity="0"/></radialGradient>`
+    + `<linearGradient id="fc1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="${c.accent}" stop-opacity="0"/><stop offset="22%" stop-color="${c.accent}" stop-opacity="0.38"/><stop offset="78%" stop-color="${c.accent}" stop-opacity="0.32"/><stop offset="100%" stop-color="${c.accent}" stop-opacity="0"/></linearGradient>`
+    + `<linearGradient id="fm1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="${c.state}" stop-opacity="0"/><stop offset="28%" stop-color="${c.state}" stop-opacity="0.32"/><stop offset="76%" stop-color="${c.state}" stop-opacity="0.26"/><stop offset="100%" stop-color="${c.state}" stop-opacity="0"/></linearGradient>`
+    + `<filter id="fgl" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="4.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
+    + `</defs>`
+    + (d.ambientGlow ? `<rect width="900" height="240" fill="url(#fcg)"/><rect width="900" height="240" fill="url(#fmg)"/>` : '')
+    + (footAscii.length ? `<g font-family="${escapeHtml(f.mono || 'monospace')}" text-anchor="middle">${footAscii.join('')}</g>` : '')
+    + (d.dagBackdrop
+      ? `<g fill="none" stroke-linecap="round">`
+        + `<path d="M -20 162 C 150 162, 220 74, 390 74 C 555 74, 620 144, 790 144 C 850 144, 885 114, 920 114" stroke="url(#fc1)" stroke-width="1.65"/>`
+        + `<path d="M -20 108 C 165 108, 255 186, 460 186 C 630 186, 705 94, 920 94" stroke="url(#fc1)" stroke-width="1.2" opacity="0.78"/>`
+        + `<path d="M 90 198 C 260 198, 345 130, 540 130 C 700 130, 780 186, 920 186" stroke="url(#fm1)" stroke-width="1.35"/>`
+        + `</g>`
+        + `<g filter="url(#fgl)">`
+        + `<circle cx="195" cy="134" r="3.8" fill="${c.accent}" opacity="0.74"/>`
+        + `<circle cx="390" cy="74" r="4.8" fill="${c.accent}" opacity="0.86"/>`
+        + `<circle cx="390" cy="74" r="14" fill="${c.accent}" opacity="0.15"/>`
+        + `<rect x="534" y="124" width="11" height="11" rx="1.5" transform="rotate(45 540 130)" fill="${c.state}" opacity="0.86"/>`
+        + `<circle cx="540" cy="130" r="15" fill="${c.state}" opacity="0.15"/>`
+        + `<circle cx="790" cy="144" r="4.4" fill="${c.accent}" opacity="0.8"/>`
+        + `<circle cx="790" cy="144" r="12" fill="${c.accent}" opacity="0.13"/>`
+        + `</g>`
+      : '')
+    + `</svg>`;
+
+  const heroBgStyle = `background-image:${toDataUri(heroSvg)};background-repeat:no-repeat;background-position:top center;background-size:100% 320px;`;
+  const footerBgStyle = `background-image:${toDataUri(footerSvg)};background-repeat:no-repeat;background-position:bottom center;background-size:100% 240px;`;
+  return { canvasBgStyle, heroBgStyle, footerBgStyle };
+}
+
+/**
  * 微信公众号全内联样式文章 HTML（与小红书异化组件库 100% 同源：compare / flow / bento / kpi+table / insight / checklist / boundary_cta；全内联零 <style>/零渐变/零 <svg>/<span leaf=""> 粘贴安全）。
  */
 function buildWechatArticleDoc({ content, idx, style, runDir }) {
@@ -973,22 +1158,21 @@ function buildWechatArticleDoc({ content, idx, style, runDir }) {
   const ty = typoOf(style);
   const useLeaf = l.wechatUseLeafSpan !== false;
   const bullet = escapeHtml(d.bulletGlyph || '◆');
+  const backdrops = buildWechatCosmicBackdrops(style);
   const localImagesToUpload = [];
   const blocks = [];
 
   const topKicker = (content && content.cover && (content.cover.kicker || content.cover.tag)) || 'ENGINEERING NOTES';
   blocks.push(
-    `<table style="width:100%;border-collapse:collapse;margin:0;border-bottom:1px solid ${c.accentLine};"><tr>`
+    `<section style="margin:-44px -40px 0;padding:44px 40px 26px;${backdrops.heroBgStyle}border-bottom:1px solid ${c.line};">`
+    + `<table style="width:100%;border-collapse:collapse;margin:0;border-bottom:1px solid ${c.accentLine};"><tr>`
     + `<td style="padding:0 0 14px;text-align:left;vertical-align:middle;"><span style="color:${c.accent};font-size:14px;padding-right:8px;">${bullet}</span><span style="font-family:${f.sans};font-size:15px;font-weight:700;letter-spacing:-0.02em;color:${c.ink};">${leaf(style.brandName || '', useLeaf)}</span></td>`
     + `<td style="padding:0 0 14px;text-align:right;vertical-align:middle;font-family:${f.mono};font-size:11.5px;font-weight:600;letter-spacing:2px;color:${c.accent};">${leaf(topKicker.toUpperCase(), useLeaf)}</td>`
-    + `</tr></table>`,
-  );
-
-  blocks.push(
-    `<section style="padding:26px 0 22px;border-bottom:1px solid ${c.line};">`
+    + `</tr></table>`
+    + `<section style="padding:26px 0 4px;">`
     + `<h1 style="margin:0;font-size:${ty.wechatTitle};line-height:1.34;font-weight:700;letter-spacing:-0.02em;color:${c.ink};">${leaf((content && content.title) || '', useLeaf)}</h1>`
-    + (content && content.digest ? `<p style="margin:12px 0 0;font-size:14px;line-height:1.8;color:${c.body};">${leaf(content.digest, useLeaf)}</p>` : '')
-    + `</section>`,
+    + (content && content.digest ? `<p style="margin:12px 0 0;font-size:14px;line-height:1.8;color:${c.body};">${richLeaf(content.digest, useLeaf, style)}</p>` : '')
+    + `</section></section>`,
   );
 
   const sections = Array.isArray(content && content.sections) ? content.sections : [];
@@ -1024,7 +1208,7 @@ function buildWechatArticleDoc({ content, idx, style, runDir }) {
     }
     if (Array.isArray(sec.paragraphs)) {
       for (const p of sec.paragraphs) {
-        inner.push(`<p style="margin:0;padding:7px 0;font-size:${ty.wechatBody};line-height:1.88;color:${c.body};">${leaf(p, useLeaf)}</p>`);
+        inner.push(`<p style="margin:0;padding:7px 0;font-size:${ty.wechatBody};line-height:1.88;color:${c.body};">${richLeaf(p, useLeaf, style)}</p>`);
       }
     }
     // 异化组件：Split Comparison / Step Flow / Bento Grid / KPI Row
@@ -1048,10 +1232,10 @@ function buildWechatArticleDoc({ content, idx, style, runDir }) {
         if (lead) {
           return `<section style="padding:12px 0;border-bottom:1px dashed ${c.line};">`
             + `<p style="margin:0;font-size:${ty.wechatBody};line-height:1.48;font-weight:700;color:${c.ink};">${num}${leaf(lead, useLeaf)}</p>`
-            + `<p style="margin:4px 0 0;padding-left:26px;font-size:13.5px;line-height:1.78;color:${c.body};">${leaf(detail, useLeaf)}</p>`
+            + `<p style="margin:4px 0 0;padding-left:26px;font-size:13.5px;line-height:1.78;color:${c.body};">${richLeaf(detail, useLeaf, style)}</p>`
             + `</section>`;
         }
-        return `<p style="margin:0;padding:11px 0;border-bottom:1px dashed ${c.line};font-size:${ty.wechatBody};line-height:1.8;color:${c.body};">${num}${leaf(detail, useLeaf)}</p>`;
+        return `<p style="margin:0;padding:11px 0;border-bottom:1px dashed ${c.line};font-size:${ty.wechatBody};line-height:1.8;color:${c.body};">${num}${richLeaf(detail, useLeaf, style)}</p>`;
       }).join('');
       inner.push(`<section style="margin:6px 0 12px;border-top:1px solid ${c.line};">${rows}</section>`);
     }
@@ -1100,10 +1284,11 @@ function buildWechatArticleDoc({ content, idx, style, runDir }) {
 
   if (style.brand) {
     blocks.push(
-      `<table style="width:100%;border-collapse:collapse;margin:34px 0 0;border-top:1px solid ${c.accentLine};"><tr>`
+      `<section style="margin:18px -40px -40px;padding:72px 40px 36px;${backdrops.footerBgStyle}">`
+      + `<table style="width:100%;border-collapse:collapse;margin:0;border-top:1px solid ${c.accentLine};"><tr>`
       + `<td style="padding:14px 0 0;text-align:left;font-family:${f.mono};font-size:11.5px;color:${c.faint};">${leaf(style.brand, useLeaf)}</td>`
       + `<td style="padding:14px 0 0;text-align:right;font-family:${f.mono};font-size:11.5px;color:${c.faint};">${leaf(`${String(sections.length).padStart(2, '0')} SECTIONS`, useLeaf)}</td>`
-      + `</tr></table>`,
+      + `</tr></table></section>`,
     );
   }
 
@@ -1115,7 +1300,7 @@ function buildWechatArticleDoc({ content, idx, style, runDir }) {
   <title>${escapeHtml((content && content.title) || '')}</title>
 </head>
 <body style="margin:0;padding:0;font-family:${f.sans};background:${c.bg};color:${c.body};-webkit-font-smoothing:antialiased;">
-<section style="max-width:${l.wechatWidth}px;margin:0 auto;box-sizing:border-box;padding:${l.wechatPadding};background:${c.bg};word-break:break-word;">
+<section style="max-width:${l.wechatWidth}px;margin:0 auto;box-sizing:border-box;padding:${l.wechatPadding};${backdrops.canvasBgStyle}word-break:break-word;overflow:hidden;">
 ${blocks.join('\n')}
 </section>
 </body>
@@ -1133,28 +1318,41 @@ function renderWechat({ content, evidencePack, themeName, runDir }) {
   const relCoverHtml = 'wechat/cover-235x100.html';
   const relCoverPng = 'wechat/cover-235x100.png';
   const relArticleHtml = 'wechat/article.html';
+  const relArticlePreviewPng = 'wechat/article-preview.png';
 
   const coverHtmlPath = path.join(runDir, relCoverHtml);
   const coverPngPath = path.join(runDir, relCoverPng);
   const articleHtmlPath = path.join(runDir, relArticleHtml);
+  const articlePreviewPngPath = path.join(runDir, relArticlePreviewPng);
 
   const coverHtml = buildWechatCoverDoc(content && content.cover, content && content.title, style);
   const { html: articleHtml, localImagesToUpload } = buildWechatArticleDoc({ content, idx, style, runDir });
 
   if (fs.existsSync(coverPngPath)) fs.unlinkSync(coverPngPath);
+  if (fs.existsSync(articlePreviewPngPath)) fs.unlinkSync(articlePreviewPngPath);
   fs.writeFileSync(coverHtmlPath, coverHtml, 'utf8');
   fs.writeFileSync(articleHtmlPath, articleHtml, 'utf8');
 
   return {
     theme,
     htmlFiles: [relArticleHtml, relCoverHtml],
-    screenshotItems: [{
-      htmlPath: coverHtmlPath,
-      pngPath: coverPngPath,
-      relPngPath: relCoverPng,
-      width: style.layout.wechatCoverWidth || 900,
-      height: style.layout.wechatCoverHeight || 383,
-    }],
+    screenshotItems: [
+      {
+        htmlPath: coverHtmlPath,
+        pngPath: coverPngPath,
+        relPngPath: relCoverPng,
+        width: style.layout.wechatCoverWidth || 900,
+        height: style.layout.wechatCoverHeight || 383,
+      },
+      {
+        htmlPath: articleHtmlPath,
+        pngPath: articlePreviewPngPath,
+        relPngPath: relArticlePreviewPng,
+        width: style.layout.wechatWidth || 900,
+        height: 0,
+        autoHeight: true,
+      },
+    ],
     localImagesToUpload,
   };
 }

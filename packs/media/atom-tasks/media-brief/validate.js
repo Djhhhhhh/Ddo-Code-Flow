@@ -29,6 +29,9 @@ module.exports = function validateMediaBrief({ runDir, projectRoot, state }) {
     errors.push('selectedAngle 必须包含非空 title');
   }
   if (typeof b.thesis !== 'string' || !b.thesis.trim()) errors.push('thesis 必须为非空字符串');
+  if (typeof b.strangerPitch !== 'string' || !b.strangerPitch.trim()) {
+    warnings.push('建议补充 strangerPitch（面向陌生读者的一句话人话定位），避免下游成稿陷入维护者自说自话');
+  }
   if (typeof b.audience !== 'string' || !b.audience.trim()) errors.push('audience 必须为非空字符串');
   const styleRes = resolveStyle(b.visualTheme, resolveDdoHome());
   if (!styleRes.ok) {

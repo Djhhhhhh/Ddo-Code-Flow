@@ -71,6 +71,51 @@ function tryLoadPlaywright() {
   }
 }
 
+const MAX_AUTO_HEIGHT = 16_000;
+const MIN_AUTO_HEIGHT = 200;
+
+function injectHeightProbe(htmlText) {
+  const probeScript = '<script>(function(){function m(){var b=document.body,e=document.documentElement;var h=Math.ceil(Math.max(b?b.scrollHeight:0,e?e.scrollHeight:0));e.setAttribute("data-ddo-scroll-h",String(h));}window.addEventListener("load",m);m();})();</script>';
+  if (/<\/body>/i.test(htmlText)) {
+    return htmlText.replace(/<\/body>/i, `${probeScript}</body>`);
+  }
+  return `${htmlText}${probeScript}`;
+}
+
+function measureChromeDocumentHeight(chromeBin, htmlPath, width, timeoutMs) {
+  const dir = path.dirname(path.resolve(htmlPath));
+  const probeName = `.ddo-height-probe-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}.html`;
+  const probePath = path.join(dir, probeName);
+  const rawHtml = fs.readFileSync(htmlPath, 'utf8');
+  fs.writeFileSync(probePath, injectHeightProbe(rawHtml), 'utf8');
+  try {
+    const args = [
+      '--headless=new',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--force-device-scale-factor=1',
+      `--window-size=${width},1200`,
+      '--virtual-time-budget=2500',
+      '--dump-dom',
+      toFileHref(probePath),
+    ];
+    const dom = execFileSync(chromeBin, args, {
+      timeout: timeoutMs,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 20 * 1024 * 1024,
+    });
+    const m = String(dom || '').match(/data-ddo-scroll-h="(\d+)"/);
+    const parsed = m ? Number(m[1]) : 0;
+    if (!Number.isFinite(parsed) || parsed < MIN_AUTO_HEIGHT) return 2400;
+    return Math.min(MAX_AUTO_HEIGHT, parsed);
+  } finally {
+    if (fs.existsSync(probePath)) {
+      try { fs.unlinkSync(probePath); } catch { /* ignore */ }
+    }
+  }
+}
+
 async function exportWithPlaywright(playwright, items, timeoutMs) {
   let browser = null;
   try {
@@ -81,13 +126,14 @@ async function exportWithPlaywright(playwright, items, timeoutMs) {
     }
     const outputs = [];
     for (const item of items) {
-      const page = await browser.newPage({ viewport: { width: item.width, height: item.height } });
+      const initHeight = item.autoHeight ? 1200 : item.height;
+      const page = await browser.newPage({ viewport: { width: item.width, height: initHeight } });
       try {
         await withTimeout(
           (async () => {
             await page.goto(toFileHref(item.htmlPath), { waitUntil: 'load' });
             await page.waitForTimeout(200);
-            await page.screenshot({ path: item.pngPath, fullPage: false });
+            await page.screenshot({ path: item.pngPath, fullPage: Boolean(item.autoHeight) });
           })(),
           timeoutMs,
           `screenshot(${path.basename(item.pngPath)})`,
@@ -103,7 +149,8 @@ async function exportWithPlaywright(playwright, items, timeoutMs) {
         width: dim.width,
         height: dim.height,
         expectedWidth: item.width,
-        expectedHeight: item.height,
+        expectedHeight: item.autoHeight ? dim.height : item.height,
+        autoHeight: Boolean(item.autoHeight),
       });
     }
     return { ok: true, engine: 'playwright', outputs };
@@ -117,12 +164,15 @@ async function exportWithPlaywright(playwright, items, timeoutMs) {
 function exportWithChromeCli(chromeBin, items, timeoutMs) {
   const outputs = [];
   for (const item of items) {
+    const targetHeight = item.autoHeight
+      ? measureChromeDocumentHeight(chromeBin, item.htmlPath, item.width, timeoutMs)
+      : item.height;
     const args = [
       '--headless=new',
       '--disable-gpu',
       '--hide-scrollbars',
       '--force-device-scale-factor=1',
-      `--window-size=${item.width},${item.height}`,
+      `--window-size=${item.width},${targetHeight}`,
       `--screenshot=${path.resolve(item.pngPath)}`,
     ];
     if (process.platform === 'win32') args.push('--high-dpi-support=1');
@@ -139,7 +189,8 @@ function exportWithChromeCli(chromeBin, items, timeoutMs) {
       width: dim.width,
       height: dim.height,
       expectedWidth: item.width,
-      expectedHeight: item.height,
+      expectedHeight: targetHeight,
+      autoHeight: Boolean(item.autoHeight),
     });
   }
   return { ok: true, engine: 'chrome-cli', outputs };
@@ -213,5 +264,7 @@ module.exports = {
   withTimeout,
   toFileHref,
   findSystemChrome,
+  injectHeightProbe,
+  measureChromeDocumentHeight,
   exportBatchPng,
 };

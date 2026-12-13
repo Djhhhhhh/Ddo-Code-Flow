@@ -857,6 +857,7 @@ test('多版式异化组件（Hero cover / compare / flow / bento / kpi+metric_t
           blockType: 'metric_table',
           tag: '评测',
           heading: '收益与代价',
+          paragraphs: ['使用 **挂载 `packs/media` 与 `<script>alert(1)</script>` 安全转义**，运行 `/ddo-code-flow` 即可。'],
           kpis: [{ value: '10/10', delta: '▲ +4', label: '规格达标' }],
           metricId: 'M01',
         },
@@ -877,8 +878,15 @@ test('多版式异化组件（Hero cover / compare / flow / bento / kpi+metric_t
     assert.equal(/<\s*style\b/i.test(wxHtml), false, '公众号正文严禁 <style>');
     assert.equal(/<\s*svg\b/i.test(wxHtml), false, '公众号正文严禁 <svg>');
     assert.equal(wxHtml.includes('gradient('), false, '公众号正文严禁 CSS 渐变');
+    assert.match(wxHtml, /url\(data:image\/svg\+xml;base64,/, '公众号正文应叠加 Base64 SVG 同源网格/星云背景');
+    assert.match(wxHtml, /<strong[^>]*>.*<code[^>]*><span leaf="">packs\/media<\/span><\/code>/, '加粗内嵌套行内代码应渲染为无框等宽胶囊且无残留反引号');
+    assert.match(wxHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/, '内联高亮内危险标签必须先 HTML 转义');
+    assert.equal(wxHtml.includes('<script>'), false, '严禁未转义 <script>');
     assert.match(wxHtml, /colspan="3"/);
     assert.match(wxHtml, /10\/10/);
+    assert.equal(runRender(['--platform', 'wechat', '--run-dir', runDir, '--theme', 'terminal-dark', '--skip-png']).status, 0);
+    const darkWxHtml = fs.readFileSync(path.join(runDir, 'wechat', 'article.html'), 'utf8');
+    assert.match(darkWxHtml, /<code[^>]*background:#142034[^>]*><span leaf="">packs\/media<\/span><\/code>/, '暗黑主题行内代码应渲染为深灰蓝无框等宽样式');
 
     // 3. 连续 3 页同版式触发防单调软提示（exit 0）
     const monotonousXhs = sampleXhsContent({
@@ -895,6 +903,138 @@ test('多版式异化组件（Hero cover / compare / flow / bento / kpi+metric_t
     const vMono = cli(['validate', '--state', statePath, '--task', 'media-xiaohongshu', '--phase', '01'], sb);
     assert.equal(vMono.status, 0, vMono.stderr);
     assert.match(vMono.stderr, /连续 3 张卡片重复使用同一版式/);
+  } finally {
+    fs.rmSync(sb.dir, { recursive: true, force: true });
+  }
+});
+
+test('确定性质量守卫：封面防空洞/去重构数字、公众号重点标记、strangerPitch、正向减负绿标、架构图自适应与精确高度探针', () => {
+  const { injectHeightProbe } = require(path.join(ROOT, 'packs', 'media', 'shared', 'screenshot.js'));
+  const { renderWechat, renderXiaohongshu } = require(path.join(ROOT, 'packs', 'media', 'shared', 'render-html.js'));
+
+  // 1. screenshot.js 高度探针注入（不改原文件、精确注入 </body> 前）
+  const probed = injectHeightProbe('<html><body><div>ok</div></body></html>');
+  assert.match(probed, /data-ddo-scroll-h/);
+  assert.match(probed, /<\/script><\/body>/);
+
+  const sb = sandbox();
+  try {
+    assert.equal(cli(['pack', 'install', MEDIA_PACK_DIR], sb).status, 0);
+    const start = cli([
+      'run', 'start',
+      '--workflow', 'media-publish',
+      '--project', sb.project,
+      '--title', '确定性守卫测试',
+      '--config', 'media-intake.sourceMode="repo-release"',
+      '--config', 'media-brief.platforms=["xiaohongshu","wechat"]',
+    ], sb);
+    assert.equal(start.status, 0, start.stderr);
+    const { statePath } = JSON.parse(start.stdout);
+    const runDir = path.dirname(statePath);
+
+    const ev = sampleEvidencePack(runDir);
+    ev.metricsTables[0].rows = [
+      ['内置任务', '26 个', '14 个', '▼ -46%'],
+      ['代码规模', '基线', '净减 5.7k', '▼ 更精炼'],
+      ['回归指标', '100%', '80%', '▼ 恶化'],
+    ];
+    fs.mkdirSync(path.join(runDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(runDir, 'assets', 'arch.png'), Buffer.from([137, 80, 78, 71]));
+    ev.visualAssets = [{ id: 'V01', path: 'assets/arch.png', caption: '完整架构图' }];
+    fs.writeFileSync(path.join(runDir, 'evidence-pack.json'), JSON.stringify(ev, null, 2));
+    assert.equal(cli(['validate', '--state', statePath, '--task', 'media-intake', '--phase', '01'], sb).status, 0);
+    assert.equal(cli(['next', '--state', statePath], sb).status, 0);
+
+    // 2. media-brief 缺 strangerPitch 触发软提示（exit 0）
+    const briefNoPitch = sampleBrief();
+    delete briefNoPitch.strangerPitch;
+    fs.writeFileSync(path.join(runDir, 'content-brief.json'), JSON.stringify(briefNoPitch, null, 2));
+    const vBrief = cli(['validate', '--state', statePath, '--task', 'media-brief', '--phase', '01'], sb);
+    assert.equal(vBrief.status, 0, vBrief.stderr);
+    assert.match(vBrief.stderr, /strangerPitch/);
+
+    // 补全 strangerPitch 后软提示消失
+    briefNoPitch.strangerPitch = '装进 Claude Code 的零依赖开源流程 Skill，先对齐需求再改代码。';
+    fs.writeFileSync(path.join(runDir, 'content-brief.json'), JSON.stringify(briefNoPitch, null, 2));
+    const vBriefOk = cli(['validate', '--state', statePath, '--task', 'media-brief', '--phase', '01'], sb);
+    assert.equal(vBriefOk.status, 0, vBriefOk.stderr);
+    assert.doesNotMatch(vBriefOk.stderr, /strangerPitch/);
+
+    assert.equal(cli(['next', '--state', statePath], sb).status, 0);
+    assert.equal(cli(['gate', 'present', '--state', statePath], sb).status, 0);
+    assert.equal(cli(['next', '--state', statePath, '--decision', '同意'], sb).status, 0);
+
+    // 3. 小红书：空下半屏封面 + 封面塞作者重构数字双告警；visual_proof 无 body 时 max-height:780px，有 body 时 640px
+    const xhsBadCover = sampleXhsContent({
+      cards: [
+        {
+          pageNo: 1,
+          blockType: 'cover',
+          heading: '封面',
+          stats: [{ value: '-5,703', label: '77 次提交代码净减行数' }],
+        },
+        { pageNo: 2, blockType: 'visual_proof', heading: '架构图无正文', visualId: 'V01' },
+        { pageNo: 3, blockType: 'visual_proof', heading: '架构图带正文', visualId: 'V01', body: '顶层规则\n中层闭环' },
+        { pageNo: 4, blockType: 'metric_table', heading: '演进对照', metricId: 'M01' },
+        { pageNo: 5, blockType: 'boundary_cta', heading: '先说前提', disclaimerIds: ['D01', 'D02', 'D03'] },
+      ],
+    });
+    fs.writeFileSync(path.join(runDir, 'xhs-content.json'), JSON.stringify(xhsBadCover, null, 2));
+    fs.writeFileSync(path.join(runDir, 'note.md'), '小样本声明 / 诚实边界 / token 口径。');
+    assert.equal(runRender(['--platform', 'xiaohongshu', '--run-dir', runDir, '--theme', 'terminal-dark', '--skip-png']).status, 0);
+    const vXhs = cli(['validate', '--state', statePath, '--task', 'media-xiaohongshu', '--phase', '01'], sb);
+    assert.equal(vXhs.status, 0, vXhs.stderr);
+    assert.match(vXhs.stderr, /缺少下半屏内容/);
+    assert.match(vXhs.stderr, /作者视角重构统计/);
+
+    const archTallHtml = fs.readFileSync(path.join(runDir, 'xiaohongshu-cards', '02-visual_proof-3x4.html'), 'utf8');
+    const archCompactHtml = fs.readFileSync(path.join(runDir, 'xiaohongshu-cards', '03-visual_proof-3x4.html'), 'utf8');
+    assert.match(archTallHtml, /max-height:780px/);
+    assert.match(archCompactHtml, /max-height:640px/);
+
+    // dirColor 正向减负（▼ -46% / ▼ 更精炼）走绿标 #34D399，真实退步（▼ 恶化）仍走红标 #F87171
+    const metricHtml = fs.readFileSync(path.join(runDir, 'xiaohongshu-cards', '04-metric_table-3x4.html'), 'utf8');
+    assert.match(metricHtml, /color:#34D399;[^"]*">▼ -46%</);
+    assert.match(metricHtml, /color:#34D399;[^"]*">▼ 更精炼</);
+    assert.match(metricHtml, /color:#F87171;[^"]*">▼ 恶化</);
+
+    // 4. 微信公众号：长段落零 **重点** 告警 + 过度加粗告警 + renderWechat 自动附带 autoHeight 正文预览项并清理旧 preview PNG
+    const longPlain = '这是一段超过八十个字符的普通纯文本段落用于验证当文章连续多段全部没有任何加粗重点标记时校验器能够给出温和的可读性提示避免读者在手机屏幕上看到一整片难以抓住重点的灰色文字墙。';
+    const wxNoBold = sampleWechatContent({
+      sections: [
+        { blockType: 'prose', heading: '一、背景', paragraphs: [longPlain, longPlain, longPlain] },
+        { blockType: 'boundary_cta', heading: '先说前提', disclaimerIds: ['D01', 'D02', 'D03'] },
+      ],
+    });
+    fs.writeFileSync(path.join(runDir, 'wechat-content.json'), JSON.stringify(wxNoBold, null, 2));
+    fs.writeFileSync(path.join(runDir, 'article.md'), '# 测试\n\n小样本声明 / 诚实边界 / token 口径。');
+    const stalePreview = path.join(runDir, 'wechat', 'article-preview.png');
+    fs.mkdirSync(path.dirname(stalePreview), { recursive: true });
+    fs.writeFileSync(stalePreview, 'stale');
+    const wxRenderRes = renderWechat({ content: wxNoBold, evidencePack: ev, themeName: 'terminal-dark', runDir });
+    assert.equal(fs.existsSync(stalePreview), false, 'renderWechat 重渲染应清理旧 article-preview.png');
+    const previewItem = wxRenderRes.screenshotItems.find((it) => it.relPngPath === 'wechat/article-preview.png');
+    assert.ok(previewItem && previewItem.autoHeight === true, 'renderWechat 应自动包含 autoHeight 正文预览导出项');
+
+    assert.equal(runRender(['--platform', 'wechat', '--run-dir', runDir, '--skip-png']).status, 0);
+    const vWxNoBold = cli(['validate', '--state', statePath, '--task', 'media-wechat', '--phase', '01'], sb);
+    assert.equal(vWxNoBold.status, 0, vWxNoBold.stderr);
+    assert.match(vWxNoBold.stderr, /未标注任何 \*\*重点\*\*/);
+
+    // 过度加粗（>55%）触发软提示
+    const wxOverBold = sampleWechatContent({
+      sections: [
+        { blockType: 'prose', heading: '一、背景', paragraphs: [`**${longPlain}**`] },
+        { blockType: 'boundary_cta', heading: '先说前提', disclaimerIds: ['D01', 'D02', 'D03'] },
+      ],
+    });
+    fs.writeFileSync(path.join(runDir, 'wechat-content.json'), JSON.stringify(wxOverBold, null, 2));
+    assert.equal(runRender(['--platform', 'wechat', '--run-dir', runDir, '--skip-png']).status, 0);
+    const vWxOverBold = cli(['validate', '--state', statePath, '--task', 'media-wechat', '--phase', '01'], sb);
+    assert.equal(vWxOverBold.status, 0, vWxOverBold.stderr);
+    assert.match(vWxOverBold.stderr, /加粗占比超过 55%/);
+    // 确认 renderXiaohongshu 依然正常
+    assert.ok(renderXiaohongshu({ content: xhsBadCover, evidencePack: ev, themeName: 'terminal-dark', runDir }).htmlFiles.length === 5);
   } finally {
     fs.rmSync(sb.dir, { recursive: true, force: true });
   }

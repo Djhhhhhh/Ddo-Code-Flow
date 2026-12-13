@@ -53,6 +53,9 @@ module.exports = function validateMediaWechat({ runDir, projectRoot, state }) {
 
   const textPool = [c.title || '', c.digest || '', articleMd];
   let longParagraphs = 0;
+  let scannableParagraphs = 0;
+  let highlightedParagraphs = 0;
+  let overBoldParagraphs = 0;
   for (const sec of sections) {
     if (!sec || typeof sec !== 'object' || Array.isArray(sec)) { errors.push('sections 含非法条目'); continue; }
     if (sec.blockType && !VALID_BLOCKS.includes(sec.blockType)) {
@@ -63,7 +66,16 @@ module.exports = function validateMediaWechat({ runDir, projectRoot, state }) {
     if (Array.isArray(sec.disclaimerIds)) allDisclaimerIds.push(...sec.disclaimerIds);
     if (Array.isArray(sec.paragraphs)) {
       for (const p of sec.paragraphs) {
-        if (charLen(p) > 350) longParagraphs++;
+        const pStr = String(p || '');
+        const pLen = charLen(pStr);
+        if (pLen > 350) longParagraphs++;
+        if (pLen >= 80) scannableParagraphs++;
+        const boldMatches = pStr.match(/\*\*[^*\n]+\*\*/g);
+        if (boldMatches && boldMatches.length) {
+          highlightedParagraphs++;
+          const boldChars = boldMatches.reduce((acc, m) => acc + charLen(m.slice(2, -2)), 0);
+          if (pLen >= 40 && boldChars / pLen > 0.55) overBoldParagraphs++;
+        }
         textPool.push(p);
       }
     }
@@ -83,6 +95,12 @@ module.exports = function validateMediaWechat({ runDir, projectRoot, state }) {
   }
   if (longParagraphs > 0) {
     warnings.push(`存在 ${longParagraphs} 个超过 350 字的纯文本长段落，建议拆分以提升公众号移动端阅读体验`);
+  }
+  if (scannableParagraphs >= 3 && highlightedParagraphs === 0) {
+    warnings.push(`正文包含 ${scannableParagraphs} 段较长文字但未标注任何 **重点**，建议每段克制标出 1~2 处关键结论提升扫读性`);
+  }
+  if (overBoldParagraphs > 0) {
+    warnings.push(`存在 ${overBoldParagraphs} 个段落加粗占比超过 55%，建议仅标记核心结论避免整段高亮`);
   }
 
   errors.push(...checkEvidenceRefs(evRes.data, { factIds, metricIds, visualIds, disclaimerIds: allDisclaimerIds }));
