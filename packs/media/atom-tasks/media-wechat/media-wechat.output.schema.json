@@ -1,0 +1,33 @@
+{
+  "description": "wechat-content.json — 微信公众号结构化长文与内联 HTML/封面渲染输入契约",
+  "outputFormat": "json",
+  "document": {
+    "title": "微信公众号内容数据（wechat-content）",
+    "titleFormat": "固定文本",
+    "description": "由确定性脚本 scripts/render.js 消费的唯一微信公众号渲染输入。"
+  },
+  "jsonFields": [
+    { "name": "title", "type": "string", "required": true, "description": "公众号主标题" },
+    { "name": "altTitles", "type": "array", "required": false, "description": "备选标题数组（推荐 ≥ 3 个；不足触发软提示）" },
+    { "name": "digest", "type": "string", "required": false, "description": "文章导语摘要（缺失触发软提示）" },
+    { "name": "cover", "type": "object", "required": true, "description": "封面配置（heading / subtitle? / tag?）" },
+    { "name": "citedFactIds", "type": "array", "required": true, "description": "本次引用的 evidence-pack 事实 ID 列表" },
+    { "name": "includedDisclaimerIds", "type": "array", "required": false, "description": "已落盘呈现的诚实边界声明 ID 列表" },
+    { "name": "sections", "type": "array", "required": true, "description": "文章小节数组（blockType: prose|compare|flow|bento|metric_table|insight|checklist|visual_proof|boundary_cta）" }
+  ],
+  "sections": [
+    {
+      "heading": "长文小节清单",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "JSON 顶层需包含 title、altTitles、digest、cover、citedFactIds、sections"
+    }
+  ],
+  "rules": [
+    "所有 citedFactIds / metricId / visualId / disclaimerIds 必须存在于 evidence-pack.json",
+    "evidence-pack.json 中所有 mandatory: true 的声明必须全部纳入 includedDisclaimerIds 并在 boundary_cta 小节与 article.md 中落盘呈现",
+    "渲染出的 wechat/article.html 必须为全内联样式，禁止 <style> 与危险脚本标签"
+  ],
+  "example": "{\n  \"title\": \"如何用窄内核 + Workflow Pack 解决自媒体内容生产的稳定性问题\",\n  \"altTitles\": [\"把自媒体写稿做成确定性工作流\", \"从异质输入到稳定排版：一个零依赖内容 Pack 的设计\", \"小红书与公众号一套流程稳出：架构拆解\"],\n  \"digest\": \"拆解多源采集归一、轻中段骨架对齐与组件化内联 HTML 渲染的工程取舍。\",\n  \"cover\": { \"tag\": \"架构实践\", \"heading\": \"窄内核如何承载自媒体工作流\", \"subtitle\": \"多源事实归一 + 组件化确定性排版\" },\n  \"citedFactIds\": [\"F01\"],\n  \"includedDisclaimerIds\": [\"D01\"],\n  \"sections\": [\n    { \"blockType\": \"prose\", \"heading\": \"一、为什么直接让 AI 写文章总是飘\", \"paragraphs\": [\"输入形态不同且缺乏中间事实契约，是内容质量波动的根因。\"] },\n    { \"blockType\": \"boundary_cta\", \"heading\": \"诚实边界\", \"disclaimerIds\": [\"D01\"] }\n  ]\n}"
+}

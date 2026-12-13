@@ -1,0 +1,34 @@
+{
+  "description": "evidence-pack.json — 多源异质输入归一后的统一事实与素材中间契约",
+  "outputFormat": "json",
+  "document": {
+    "title": "统一事实素材包（evidence-pack）",
+    "titleFormat": "固定文本",
+    "description": "所有下游写作与平台渲染唯一允许引用的事实、数据表、视觉资产与诚实边界来源。"
+  },
+  "jsonFields": [
+    { "name": "schemaVersion", "type": "string", "required": true, "description": "契约版本号（固定 1.0）", "example": "1.0" },
+    { "name": "topic", "type": "string", "required": true, "description": "本次内容创作的核心主题" },
+    { "name": "sourceModes", "type": "array", "required": true, "description": "实际使用的采集模式数组（repo-release / eval-dataset / web-hotspot / idea-or-doc）" },
+    { "name": "facts", "type": "array", "required": true, "description": "带唯一 ID（F01...）与证据分级的事实/观点条目列表（非空）" },
+    { "name": "metricsTables", "type": "array", "required": false, "description": "结构化数据对比表（M01...），支持评测单/双臂指标与方向符 ▲/▼/◆" },
+    { "name": "visualAssets", "type": "array", "required": false, "description": "本地视觉资产清单（V01...），path 须为 runDir 内相对路径" },
+    { "name": "disclaimers", "type": "array", "required": false, "description": "诚实边界与口径声明（D01...），评测固定声明须标 mandatory: true" },
+    { "name": "gaps", "type": "array", "required": false, "description": "客观存在的素材或证据缺口提示" }
+  ],
+  "sections": [
+    {
+      "heading": "核心事实清单",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "JSON 顶层需包含 schemaVersion、topic、sourceModes、facts 及可选 metricsTables/visualAssets/disclaimers/gaps"
+    }
+  ],
+  "rules": [
+    "facts 必须非空；每条包含 id、claim、evidenceType（verified_local|verified_web|user_claim）、sourceRef、confidence",
+    "verified_local 与 verified_web 的 sourceRef 必须非空且真实可查；visualAssets[].path 不得逃逸 runDir",
+    "来自 eval/bench 的三段固定诚实边界声明必须写入 disclaimers 且标记 mandatory: true"
+  ],
+  "example": "{\n  \"schemaVersion\": \"1.0\",\n  \"topic\": \"Ddo-Code-Flow Workflow Pack 设计实践\",\n  \"sourceModes\": [\"repo-release\"],\n  \"facts\": [\n    {\n      \"id\": \"F01\",\n      \"claim\": \"Workflow Pack 支持 builtin/user/packs 三源发现与同名冲突 fail-fast\",\n      \"evidenceType\": \"verified_local\",\n      \"sourceRef\": \"tools/lib/sources.js#L184-L197\",\n      \"confidence\": \"high\",\n      \"quotable\": true\n    }\n  ],\n  \"metricsTables\": [],\n  \"visualAssets\": [],\n  \"disclaimers\": [],\n  \"gaps\": []\n}"
+}

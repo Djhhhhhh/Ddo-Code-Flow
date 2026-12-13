@@ -65,7 +65,7 @@ Four **built-in workflows** (assembled from **14 core atom tasks**, with `when`-
 - **`test`** (layered testing chain): `test-scope → test-design → [unit / api / e2e in parallel] → reporting` (standalone or nested under `coding` via subflow)
 - **`delivery`** (Git delivery shortcut): `git-delivery` (push, PR/MR honoring repo templates, and optional worktree cleanup)
 
-**Extensibility**: keep `skillRoot` read-only — mount incubating or domain packs via `pack install` (e.g. `packs/tasking/` for vertical-slice task decomposition), add personal presets/tasks under `~/.ddo/{workflows,atom-tasks}` (fail-fast on name collision), and store startup defaults in `~/.ddo/preferences.json`.
+**Extensibility**: keep `skillRoot` read-only — mount incubating or domain packs via `pack install` (e.g. `packs/tasking/` for vertical-slice task decomposition, `packs/media/` for multi-platform content production), add personal presets/tasks under `~/.ddo/{workflows,atom-tasks}` (fail-fast on name collision), and store startup defaults in `~/.ddo/preferences.json`.
 
 ## Architecture
 

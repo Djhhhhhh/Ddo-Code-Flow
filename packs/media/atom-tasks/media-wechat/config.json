@@ -1,0 +1,47 @@
+{
+  "name": "media-wechat",
+  "version": "0.1.0",
+  "category": "optional",
+  "desc": "微信公众号深度长文创作与内联样式排版：产出 article.md、wechat-content.json、可直接粘贴的内联 article.html 与 900×383 封面并送审",
+  "positioning": "负责基于 evidence-pack.json 与 content-brief.json 按微信公众号阅读节奏产出长文 Markdown、结构化内容数据与全内联样式 HTML/封面并经平台确认门定稿；不修改事实包，不直接调用微信公众平台发布或素材上传接口",
+  "validator": "validate.js",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "生成 wechat-content.json 与 article.md，并调用 scripts/render.js 渲染内联样式 HTML 与 900×383 封面",
+      "type": "action",
+      "output": {
+        "files": ["wechat-content.json", "article.md", "render-meta-wechat.json"],
+        "dirs": ["wechat"]
+      }
+    },
+    {
+      "id": "02",
+      "summary": "微信公众号成品确认门（同意 / 修改 / 提问）",
+      "type": "human",
+      "output": { "updates": ["wechat-content.json", "article.md"] },
+      "gate": {
+        "options": [
+          { "name": "同意", "desc": "确认公众号长文、内联 HTML 与封面定稿（不代表已上传或已发布），放行后续收口", "action": "next --decision 同意" },
+          { "name": "修改", "desc": "按用户反馈修订文章内容或排版结构，重新运行渲染脚本与校验后重审", "action": "in-phase" },
+          { "name": "提问", "desc": "只读答疑，不修改成品与确认状态", "action": "in-phase" }
+        ]
+      }
+    }
+  ],
+  "configurable": [
+    {
+      "key": "skipPng",
+      "desc": "布尔开关：为 true 时渲染脚本跳过 900×383 封面 PNG 导出，仅生成 HTML",
+      "default": false
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "所有引用事实、数据表、视觉资产与诚实边界声明必须来自 evidence-pack.json，严禁编造数据",
+      "必须通过注入的 scripts/render.js 生成 wechat/article.html、wechat/cover-235x100.html 与 render-meta-wechat.json，禁止手写含 <style> 标签的 HTML",
+      "确认门摘要须如实列出需手动上传至微信素材库的本地配图清单；同意仅代表本地物料定稿，不代表已发布"
+    ]
+  }
+}

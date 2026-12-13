@@ -1,0 +1,31 @@
+{
+  "name": "media-intake",
+  "version": "0.1.0",
+  "category": "optional",
+  "desc": "多源异质输入采集与事实归一：将代码版本、评测数据、Web 热点或观点文档归一为带证据分级的 evidence-pack.json",
+  "positioning": "负责根据输入题材采集并核验客观事实、结构化指标表、本地视觉资产与强制诚实边界声明，产出统一中间事实包 evidence-pack.json；不负责选题拍板与叙事骨架设计（交由 media-brief），不负责平台正文写作与排版",
+  "validator": "validate.js",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "多源采集与事实归一，产出 evidence-pack.json",
+      "type": "action",
+      "output": "evidence-pack.json"
+    }
+  ],
+  "configurable": [
+    {
+      "key": "sourceMode",
+      "desc": "采集模式 profile：auto（自动识别组合）/ repo-release / eval-dataset / web-hotspot / idea-or-doc",
+      "default": "auto"
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "严格区分 verified_local、verified_web 与 user_claim 三级证据标签，严禁把主观观点包装为实测数据",
+      "所有 verified_local 与 verified_web 事实必须附带真实可回查的 sourceRef，禁止臆造文件路径、数字或链接",
+      "若输入包含外部视觉资产（如评测截图/GIF），复制到 <runDir>/assets/ 并在 visualAssets 中登记相对路径，禁止路径逃逸"
+    ]
+  }
+}

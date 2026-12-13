@@ -65,7 +65,7 @@ agent   （依次推进 plan、coding、reporting，确认后归档并安全清�
 - **`test`**（独立分层测试链）：`test-scope → test-design → [unit / api / e2e 按需并行] → reporting`（可单跑或作为 `coding` 子流程下沉）
 - **`delivery`**（独立 Git 交付链）：`git-delivery`（按仓库模板推送、建 PR/MR 与可选清理 worktree）
 
-**生态扩展**：无需修改只读 `skillRoot`，即可通过 `pack install` 挂载孵化/领域包（如大型任务拆解包 `packs/tasking/`），或在 `~/.ddo/{workflows,atom-tasks}` 放置个人流程与任务（同名冲突 fail-fast）；启动快选偏好可保存在 `~/.ddo/preferences.json`。
+**生态扩展**：无需修改只读 `skillRoot`，即可通过 `pack install` 挂载孵化/领域包（如大型任务拆解包 `packs/tasking/`、通用自媒体多平台内容生产包 `packs/media/`），或在 `~/.ddo/{workflows,atom-tasks}` 放置个人流程与任务（同名冲突 fail-fast）；启动快选偏好可保存在 `~/.ddo/preferences.json`。
 
 ## 执行架构
 

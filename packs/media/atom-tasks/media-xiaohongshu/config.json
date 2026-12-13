@@ -1,0 +1,48 @@
+{
+  "name": "media-xiaohongshu",
+  "version": "0.1.0",
+  "category": "optional",
+  "desc": "小红书原生图文创作与 3:4 卡片确定性渲染：产出 note.md、xhs-content.json 与组件化 HTML/可选 PNG 卡片并送审",
+  "positioning": "负责基于 evidence-pack.json 与 content-brief.json 按小红书原生语法产出文字包与结构化卡片内容，调用确定性渲染脚本生成 3:4（1080×1440）图文卡片并经平台确认门定稿；不修改事实包，不直接调用外部平台发布接口",
+  "validator": "validate.js",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "生成 xhs-content.json 与 note.md，并调用 scripts/render.js 渲染 3:4 图文卡片",
+      "type": "action",
+      "output": {
+        "files": ["xhs-content.json", "note.md", "render-meta-xiaohongshu.json"],
+        "dirs": ["xiaohongshu-cards"]
+      }
+    },
+    {
+      "id": "02",
+      "summary": "小红书成品确认门（同意 / 修改 / 提问）",
+      "type": "human",
+      "output": { "updates": ["xhs-content.json", "note.md"] },
+      "gate": {
+        "options": [
+          { "name": "同意", "desc": "确认小红书文字包与 3:4 卡片成品定稿（不代表已发布到外部平台），放行后续收口", "action": "next --decision 同意" },
+          { "name": "修改", "desc": "按用户反馈修订文案或卡片结构并重新运行渲染脚本与校验后重审", "action": "in-phase" },
+          { "name": "提问", "desc": "只读答疑，不修改成品与确认状态", "action": "in-phase" }
+        ]
+      }
+    }
+  ],
+  "configurable": [
+    {
+      "key": "skipPng",
+      "desc": "布尔开关：为 true 时渲染脚本跳过 PNG 导出，仅生成 3:4 HTML 卡片",
+      "default": false
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "主标题严格不超过 20 字符（含中英文与标点），且必须提供至少 3 个备选标题与评论区互动问题",
+      "所有引用事实、数据表、视觉资产与诚实边界声明必须来自 evidence-pack.json，严禁编造数据",
+      "必须通过注入的 scripts/render.js 生成 xiaohongshu-cards/ 与 render-meta-xiaohongshu.json，禁止手写 HTML 绕过模板",
+      "确认门「同意」仅表示本地物料定稿，绝不代表已上传或已发布到小红书"
+    ]
+  }
+}
