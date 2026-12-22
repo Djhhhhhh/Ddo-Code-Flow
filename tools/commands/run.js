@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { readState, writeState, assertState } = require('../lib/state');
+const { readState, writeState, assertState, withStateLock } = require('../lib/state');
 const registry = require('../lib/index-registry');
 const history = require('../lib/history');
 const { applyConfigOverrides } = require('../lib/assemble');
@@ -194,30 +194,59 @@ function runFinish(f) {
   if (!['done', 'aborted', 'failed'].includes(finalStatus)) {
     throw new UsageError('--status 必须是 done | aborted | failed');
   }
-  const state = readState(statePath);
-  assertState(state);
-  if (state.subflow) {
-    throw new Error(
-      `这是子流程 state（depth=${state.subflow.depth}，父 run ${state.subflow.parentRunId}）——` +
-      `用 subflow close --state ${state.subflow.parentStatePath} --id <sf-n> 收口，不走 run finish`
-    );
-  }
-  const activeSf = activeSubflows(state);
-  if (activeSf.length) {
-    process.stderr.write(
-      `[子流程未收口] ${activeSf.map((s) => `${s.id}（挂靠 ${s.atStage}）active`).join('；')}——finish 前须全部收口\n` +
-      activeSf.map((s) => `  subflow close --state ${statePath} --id ${s.id}（放弃加 --abandon）`).join('\n') +
-      '\n'
-    );
-    process.exitCode = 1;
-    return { blocked: 'subflow-active', subflows: activeSf };
-  }
   const noArchive = f['no-archive'] === true;
   const doCleanupWt = f['cleanup-worktree'] === true;
   const forceCleanup = f.force === true;
-  if (doCleanupWt) assertCleanupSafe({ state, force: forceCleanup });
-  if (state.ephemeral === true) {
+
+  // 在 withStateLock 内完成全 RMW 状态读→校验→归档/写回；出锁后再删 ephemeral runDir 或清理 worktree（避免 Windows 锁文件占用父目录）
+  const locked = withStateLock(statePath, () => {
+    const state = readState(statePath);
+    assertState(state);
+    if (state.subflow) {
+      throw new Error(
+        `这是子流程 state（depth=${state.subflow.depth}，父 run ${state.subflow.parentRunId}）——` +
+        `用 subflow close --state ${state.subflow.parentStatePath} --id <sf-n> 收口，不走 run finish`
+      );
+    }
+    const activeSf = activeSubflows(state);
+    if (activeSf.length) {
+      process.stderr.write(
+        `[子流程未收口] ${activeSf.map((s) => `${s.id}（挂靠 ${s.atStage}）active`).join('；')}——finish 前须全部收口\n` +
+        activeSf.map((s) => `  subflow close --state ${statePath} --id ${s.id}（放弃加 --abandon）`).join('\n') +
+        '\n'
+      );
+      process.exitCode = 1;
+      return { blocked: { blocked: 'subflow-active', subflows: activeSf } };
+    }
+    if (doCleanupWt) assertCleanupSafe({ state, force: forceCleanup });
     const runDir = (state.dirs && state.dirs.runDir) || path.dirname(statePath);
+    if (state.ephemeral === true) {
+      return { state, runDir, ephemeral: true };
+    }
+    journal.appendAudit(runDir, { event: 'finished', command: 'run finish', detail: finalStatus, at: nowIso() });
+    if (!noArchive) {
+      history.archiveRunZip(state.runId, runDir);
+      history.append({
+        runId: state.runId,
+        title: state.title,
+        git: state.git,
+        startedAt: state.startedAt,
+        endedAt: nowIso(),
+        finalStatus,
+        statePath,
+      });
+    }
+    registry.unregister(state.runId);
+    if (state.currentStage.length > 0) {
+      state.currentStage = [];
+      writeState(statePath, state);
+    }
+    return { state, runDir, ephemeral: false };
+  });
+
+  if (locked.blocked) return locked.blocked;
+  const { state, runDir, ephemeral } = locked;
+  if (ephemeral) {
     try {
       fs.rmSync(runDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
       const tmpRoot = registry.tmpRunsHome();
@@ -234,25 +263,6 @@ function runFinish(f) {
       finished: state.runId, finalStatus, ephemeral: true, deleted: true,
       ...(worktreeCleanup ? { worktreeCleanup } : {}),
     };
-  }
-  const runDir = (state.dirs && state.dirs.runDir) || path.dirname(statePath);
-  journal.appendAudit(runDir, { event: 'finished', command: 'run finish', detail: finalStatus, at: nowIso() });
-  if (!noArchive) {
-    history.archiveRunZip(state.runId, runDir);
-    history.append({
-      runId: state.runId,
-      title: state.title,
-      git: state.git,
-      startedAt: state.startedAt,
-      endedAt: nowIso(),
-      finalStatus,
-      statePath,
-    });
-  }
-  registry.unregister(state.runId);
-  if (state.currentStage.length > 0) {
-    state.currentStage = [];
-    writeState(statePath, state);
   }
   const worktreeCleanup = doCleanupWt ? cleanupWorktree({ state, force: forceCleanup }) : undefined;
   return {

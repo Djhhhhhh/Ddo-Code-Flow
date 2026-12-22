@@ -8,7 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readState, writeState, assertState } = require('./state');
+const { readState, writeState, assertState, withStateLock } = require('./state');
 const { expandStages, pruneStages, activateStarts, loadWorkflowMerged } = require('./workflow');
 const { applyConfigOverrides } = require('./assemble');
 const { readTaskConfig } = require('./sources');
@@ -78,99 +78,101 @@ function prefillAtomTasks(preset, tasksDir) {
  * → 注册父 subflows[]。tasksDir / workflowsDir 由调用方解析为绝对路径（cli 的 tasksDirFor 语义）。
  */
 function subflowStart({ parentStatePath, atStage, title, workflow = 'basic', config, at, tasksDir, workflowsDir }) {
-  const parent = readState(parentStatePath);
-  assertState(parent);
-  if (!atStage) throw new Error('subflow start: 缺少 --at <stageId>（下沉挂靠的父 stage）');
-  if (!title) throw new Error('subflow start: 缺少 --title（子流程标题）');
-  if (!parent.currentStage.length) {
-    throw new Error('父流程已无进行中位置（run 已结束或未启动），不能下沉子流程');
-  }
-  const currentStageIds = parent.currentStage.map((e) => String(e).split(':')[0]);
-  if (!currentStageIds.includes(atStage)) {
-    throw new Error(`--at 不在父 currentStage: ${atStage}（现有: ${currentStageIds.join(', ')}）`);
-  }
-  const parentDepth = depthOf(parent);
-  const depth = parentDepth + 1;
-  if (depth > MAX_DEPTH) {
-    throw new Error(
-      `三层上限：父 depth=${parentDepth}，再下沉为第 ${depth} 层——超出最多 ${MAX_DEPTH} 层（父=1、子=2、孙=3）`
-    );
-  }
-  const parentRunDir = parent.dirs && parent.dirs.runDir;
-  if (!parentRunDir || !path.isAbsolute(parentRunDir)) {
-    throw new Error('父 state 缺 dirs.runDir（绝对路径），无法定位 subflows 目录');
-  }
+  return withStateLock(parentStatePath, () => {
+    const parent = readState(parentStatePath);
+    assertState(parent);
+    if (!atStage) throw new Error('subflow start: 缺少 --at <stageId>（下沉挂靠的父 stage）');
+    if (!title) throw new Error('subflow start: 缺少 --title（子流程标题）');
+    if (!parent.currentStage.length) {
+      throw new Error('父流程已无进行中位置（run 已结束或未启动），不能下沉子流程');
+    }
+    const currentStageIds = parent.currentStage.map((e) => String(e).split(':')[0]);
+    if (!currentStageIds.includes(atStage)) {
+      throw new Error(`--at 不在父 currentStage: ${atStage}（现有: ${currentStageIds.join(', ')}）`);
+    }
+    const parentDepth = depthOf(parent);
+    const depth = parentDepth + 1;
+    if (depth > MAX_DEPTH) {
+      throw new Error(
+        `三层上限：父 depth=${parentDepth}，再下沉为第 ${depth} 层——超出最多 ${MAX_DEPTH} 层（父=1、子=2、孙=3）`
+      );
+    }
+    const parentRunDir = parent.dirs && parent.dirs.runDir;
+    if (!parentRunDir || !path.isAbsolute(parentRunDir)) {
+      throw new Error('父 state 缺 dirs.runDir（绝对路径），无法定位 subflows 目录');
+    }
 
-  // 预设经 sources 合并解析（run 20261125-221045-c6ec DEC-6）：workflowsDir 为 null 时合并用户本地注册源
-  const preset = loadWorkflowMerged(workflowsDir || null, workflow); // fail fast，不产生半截子流程
-  const id = nextSubflowId(parent);
-  const childRunDir = path.join(parentRunDir, SUBFLOWS_DIR, id);
-  const childStatePath = path.join(childRunDir, '.state.json');
-  if (fs.existsSync(childStatePath)) throw new Error(`子流程运行目录已存在: ${childRunDir}`);
+    // 预设经 sources 合并解析（run 20261125-221045-c6ec DEC-6）：workflowsDir 为 null 时合并用户本地注册源
+    const preset = loadWorkflowMerged(workflowsDir || null, workflow); // fail fast，不产生半截子流程
+    const id = nextSubflowId(parent);
+    const childRunDir = path.join(parentRunDir, SUBFLOWS_DIR, id);
+    const childStatePath = path.join(childRunDir, '.state.json');
+    if (fs.existsSync(childStatePath)) throw new Error(`子流程运行目录已存在: ${childRunDir}`);
 
-  const atomTasks = prefillAtomTasks(preset, tasksDir);
-  if (config !== undefined) applyConfigOverrides(config, preset, tasksDir, atomTasks);
+    const atomTasks = prefillAtomTasks(preset, tasksDir);
+    if (config !== undefined) applyConfigOverrides(config, preset, tasksDir, atomTasks);
 
-  let effectivePreset = preset;
-  if (preset.stages.some((s) => s.when)) effectivePreset = pruneStages(preset, atomTasks);
-  const stages = expandStages(effectivePreset, tasksDir, at);
-  const { currentStage, openedGates } = activateStarts(stages, tasksDir, at);
+    let effectivePreset = preset;
+    if (preset.stages.some((s) => s.when)) effectivePreset = pruneStages(preset, atomTasks);
+    const stages = expandStages(effectivePreset, tasksDir, at);
+    const { currentStage, openedGates } = activateStarts(stages, tasksDir, at);
 
-  fs.mkdirSync(childRunDir, { recursive: true });
-  const child = {
-    runId: `${parent.runId}-${id}`,
-    title,
-    startedAt: at,
-    schemaVersion: 2, // v2（STATE-SPEC §3.1）：子 state 创建形态同 run start
-    workflow: preset.name,
-    git: parent.git, // 同一仓库/工作树上下文，随父
-    dirs: {
-      projectRoot: parent.dirs.projectRoot,
-      runDir: childRunDir,
-      tasksDir,
-    },
-    currentStage,
-    stages,
-    atomTasks,
-    subflow: {
-      depth,
-      parentStatePath: path.resolve(parentStatePath),
-      parentRunId: parent.runId,
-      atStage,
+    fs.mkdirSync(childRunDir, { recursive: true });
+    const child = {
+      runId: `${parent.runId}-${id}`,
       title,
-    },
-  };
-  assertState(child);
-  // 双 state 写序（STATE-SPEC §4.3.4）：先物化子 state（子目录+子日志首事件）→ 父日志 → 父 state
-  writeState(childStatePath, child);
-  journal.appendAudit(childRunDir, {
-    event: 'subflow-started', command: 'subflow start', stage: atStage, at,
-    detail: `${id}（depth=${depth}，父 ${parent.runId}）`,
-  });
+      startedAt: at,
+      schemaVersion: 2, // v2（STATE-SPEC §3.1）：子 state 创建形态同 run start
+      workflow: preset.name,
+      git: parent.git, // 同一仓库/工作树上下文，随父
+      dirs: {
+        projectRoot: parent.dirs.projectRoot,
+        runDir: childRunDir,
+        tasksDir,
+      },
+      currentStage,
+      stages,
+      atomTasks,
+      subflow: {
+        depth,
+        parentStatePath: path.resolve(parentStatePath),
+        parentRunId: parent.runId,
+        atStage,
+        title,
+      },
+    };
+    assertState(child);
+    // 双 state 写序（STATE-SPEC §4.3.4）：先物化子 state（子目录+子日志首事件）→ 父日志 → 父 state
+    writeState(childStatePath, child);
+    journal.appendAudit(childRunDir, {
+      event: 'subflow-started', command: 'subflow start', stage: atStage, at,
+      detail: `${id}（depth=${depth}，父 ${parent.runId}）`,
+    });
 
-  // 注册父侧（I-S1 防逃逸复核：childStatePath 由本函数构造，必在 <runDir>/subflows/ 下）
-  const base = path.join(parentRunDir, SUBFLOWS_DIR);
-  const rel = path.relative(base, childStatePath);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new Error(`子 statePath 越界: ${childStatePath}（须位于 ${base} 之内）`);
-  }
-  const entry = { id, title, workflow: preset.name, atStage, statePath: childStatePath, status: 'active', startedAt: at };
-  parent.subflows = [...(parent.subflows || []), entry];
-  assertState(parent);
-  journal.appendAudit(parentRunDir, {
-    event: 'subflow-started', command: 'subflow start', stage: atStage, at,
-    detail: `${id}（depth=${depth}，子 state ${childStatePath}）`,
+    // 注册父侧（I-S1 防逃逸复核：childStatePath 由本函数构造，必在 <runDir>/subflows/ 下）
+    const base = path.join(parentRunDir, SUBFLOWS_DIR);
+    const rel = path.relative(base, childStatePath);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      throw new Error(`子 statePath 越界: ${childStatePath}（须位于 ${base} 之内）`);
+    }
+    const entry = { id, title, workflow: preset.name, atStage, statePath: childStatePath, status: 'active', startedAt: at };
+    parent.subflows = [...(parent.subflows || []), entry];
+    assertState(parent);
+    journal.appendAudit(parentRunDir, {
+      event: 'subflow-started', command: 'subflow start', stage: atStage, at,
+      detail: `${id}（depth=${depth}，子 state ${childStatePath}）`,
+    });
+    writeState(parentStatePath, parent);
+    return {
+      subflowId: id,
+      statePath: childStatePath,
+      depth,
+      workflow: preset.name,
+      currentStage,
+      openedGates,
+      registered: entry,
+    };
   });
-  writeState(parentStatePath, parent);
-  return {
-    subflowId: id,
-    statePath: childStatePath,
-    depth,
-    workflow: preset.name,
-    currentStage,
-    openedGates,
-    registered: entry,
-  };
 }
 
 /**
@@ -179,42 +181,44 @@ function subflowStart({ parentStatePath, atStage, title, workflow = 'basic', con
  * 子流程清单走父 state 的 status 视图（cli.js statusView 渲染注册条目全字段，工具链精简 CS-1）。
  */
 function subflowClose({ parentStatePath, id, abandon = false, at }) {
-  const parent = readState(parentStatePath);
-  assertState(parent);
-  const existing = parent.subflows || [];
-  const entry = existing.find((s) => s.id === id);
-  if (!entry) {
-    throw new Error(`子流程不存在: ${id}（现有: ${existing.map((s) => s.id).join(', ') || '无'}）`);
-  }
-  if (entry.status === 'closed') {
-    throw new Error(`子流程 ${id} 已 closed（closedAt=${entry.closedAt}，不可重复收口）`);
-  }
-  if (!abandon) {
-    let child;
-    try {
-      child = readState(entry.statePath);
-    } catch (e) {
-      throw new Error(`子 state 不可读: ${entry.statePath}（${e.message}）——确认材料后可用 --abandon 放弃收口`);
+  return withStateLock(parentStatePath, () => {
+    const parent = readState(parentStatePath);
+    assertState(parent);
+    const existing = parent.subflows || [];
+    const entry = existing.find((s) => s.id === id);
+    if (!entry) {
+      throw new Error(`子流程不存在: ${id}（现有: ${existing.map((s) => s.id).join(', ') || '无'}）`);
     }
-    if (Array.isArray(child.currentStage) && child.currentStage.length > 0) {
-      throw new Error(
-        `子流程 ${id} 未到终态（currentStage: ${child.currentStage.join(', ')}）——先以 --state ${entry.statePath} 推进至完成，或 --abandon 放弃`
-      );
+    if (entry.status === 'closed') {
+      throw new Error(`子流程 ${id} 已 closed（closedAt=${entry.closedAt}，不可重复收口）`);
     }
-  }
-  entry.status = 'closed';
-  entry.closedAt = at;
-  if (abandon) entry.abandoned = true;
-  parent.subflows = [...existing];
-  assertState(parent);
-  writeState(parentStatePath, parent);
-  // F 区：subflow-closed（父侧日志，state 写成功后追加）
-  const parentRunDir2 = (parent.dirs && parent.dirs.runDir) || path.dirname(parentStatePath);
-  journal.appendAudit(parentRunDir2, {
-    event: 'subflow-closed', command: 'subflow close', stage: entry.atStage, option: id, at,
-    detail: abandon ? 'abandoned' : 'completed',
+    if (!abandon) {
+      let child;
+      try {
+        child = readState(entry.statePath);
+      } catch (e) {
+        throw new Error(`子 state 不可读: ${entry.statePath}（${e.message}）——确认材料后可用 --abandon 放弃收口`);
+      }
+      if (Array.isArray(child.currentStage) && child.currentStage.length > 0) {
+        throw new Error(
+          `子流程 ${id} 未到终态（currentStage: ${child.currentStage.join(', ')}）——先以 --state ${entry.statePath} 推进至完成，或 --abandon 放弃`
+        );
+      }
+    }
+    entry.status = 'closed';
+    entry.closedAt = at;
+    if (abandon) entry.abandoned = true;
+    parent.subflows = [...existing];
+    assertState(parent);
+    writeState(parentStatePath, parent);
+    // F 区：subflow-closed（父侧日志，state 写成功后追加）
+    const parentRunDir2 = (parent.dirs && parent.dirs.runDir) || path.dirname(parentStatePath);
+    journal.appendAudit(parentRunDir2, {
+      event: 'subflow-closed', command: 'subflow close', stage: entry.atStage, option: id, at,
+      detail: abandon ? 'abandoned' : 'completed',
+    });
+    return { closed: { id, abandoned: abandon === true, closedAt: at, statePath: entry.statePath }, subflows: parent.subflows };
   });
-  return { closed: { id, abandoned: abandon === true, closedAt: at, statePath: entry.statePath }, subflows: parent.subflows };
 }
 
 module.exports = { MAX_DEPTH, SUBFLOWS_DIR, depthOf, activeSubflows, nextSubflowId, subflowStart, subflowClose };

@@ -185,22 +185,22 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 
 ---
 
-## 4. 工具读写规则（全部 13 命令）
+## 4. 工具读写规则（全量已注册命令）
 
 ### 4.1 通用规则（先于矩阵，适用于所有命令）
 
 - **R-1 现读不缓存**：每次命令执行重新 `readState` + `assertState`（`tools/lib/state.js`），无内存缓存——并发会话以最后一次写为准。
 - **R-2 原子写**：state 变更仅经 `writeState`（atomicWrite），禁止局部 patch、禁止手工编辑。
 - **R-3 白名单纪律**：命令只允许写矩阵声明的字段；实现载体为 `state.js` 内的 `WRITER_ALLOWLIST` 表 + 测试快照断言（缺省不增加运行时开销，`DDO_STATE_STRICT=1` 时开启写后比对守卫）。
-- **R-4 纯读命令零写入**：exec / validate / status / resume / list / guide / deps check 不得写 state 与日志（发现即 bug）。
+- **R-4 纯读命令零写入**：exec / validate / status / resume / list tasks / list workflows / guide / deps check / pack list / doctor 不得写 state 与日志（发现即 bug）。
 - **R-5 日志随写**：变更型命令在 state 写成功后按 §3.7 顺序规则追加 `.usage.jsonl`。
 - **R-6 外部副作用边界**：index（~/.ddo/index.json）、history（~/.ddo/history/runs.jsonl 与 zip）、runDir 产物文件、`_del/` 归档目录均**不是 state 字段**，其写入时机在 §4.2 矩阵逐命令注明，防止与 state 写入次序混淆。
 
-### 4.2 矩阵总表（覆盖 `tools/cli.js` REGISTRY 全部 14 命令，无遗漏）
+### 4.2 矩阵总表（覆盖 `tools/cli.js` REGISTRY 全部已注册命令，无遗漏）
 
 | 命令 | 读 | 写 state | 写日志（事件） | 外部副作用 |
 |---|---|---|---|---|
-| `run start` | workflow 预设、任务 config、index（freshRunId 防碰撞） | **创建** A+B+C+E 空骨架+`schemaVersion:2`+`workflow`（全字段初始物化） | `run-started`（创建日志文件+首事件） | mkdir runDir；index.register |
+| `run start` | workflow 预设、任务 config、index（freshRunId 防碰撞） | **创建** A+B+C+E 空骨架+`schemaVersion:2`+`workflow`（全字段初始物化） | `run-started`（创建日志文件+首事件） | mkdir runDir；index.register；可选创建 worktree |
 | `exec` | state、任务 config/prompt、output schema | — | — | — |
 | `validate` | state、任务 config、产物文件 | — | — | — |
 | `next` | state、任务 config（相位/门声明）、产物文件（E 区登记快照） | `currentStage`、`stages[].status/at`、`gate.decision/closedAt`、`artifacts`（相位推进时登记） | `decision`、`advanced`、`activated`、`artifacts-recorded` | — |
@@ -210,11 +210,18 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 | `rollback` | state、任务 config（output 声明）、`_del/` 扫描 | `stages[reset].status='pending'/at`、**删除** `gate`、**删除** `artifacts[reset]` 条目、`currentStage=[target:01]` | `rollback`（含 reason） | 产物移动至 `_del/rollback-<n>/`（次序：先归档文件再写 state） |
 | `status` | state、任务 config | — | — | — |
 | `resume` | index、state | — | — | — |
-| `list tasks` / `list workflows` | 任务/预设目录 | — | — | — |
+| `list tasks` | 任务目录（内置 + 用户本地 + Pack） | — | — | — |
+| `list workflows` | 预设目录（内置 + 用户本地 + Pack） | — | — | — |
 | `guide` | 预设、任务 config、index | — | — | — |
 | `subflow start` | 父 state、预设、任务 config | 子 state **创建**（同 run start 形态+`subflow` 溯源段）；父 `subflows[]` 追加 | 双侧 `subflow-started`（父日志先，随父 state 写） | mkdir `<runDir>/subflows/sf-n/` |
 | `subflow close` | 父 state、子 state（终态校验） | 父 `subflows[id].status='closed'`+`closedAt`(+`abandoned`) | `subflow-closed` | — |
-| `run finish` | state、runDir | `currentStage=[]`（仅非空时写） | `finished`（**先于 zip**：日志随 runDir 进归档） | ①zip 归档 ②history.append ③index.unregister ④（ephemeral：删 runDir 替代①②） |
+| `run finish` | state、runDir | `currentStage=[]`（仅非空时写） | `finished`（**先于 zip**：日志随 runDir 进归档） | ①zip 归档 ②history.append ③index.unregister ④可选 `--cleanup-worktree`（ephemeral：删 runDir 替代①②） |
+| `deps check` | 预设、任务 config、本地依赖探测 | — | — | — |
+| `pack list` | `~/.ddo/packs/` 与 `pack.json` | — | — | — |
+| `pack install` | 目标包目录与 `pack.json` | — | — | 在 `~/.ddo/packs/<name>` 创建软链或复制安装 |
+| `pack remove` | `~/.ddo/packs/` | — | — | 移除 `~/.ddo/packs/<name>` |
+| `doctor` | index、state、preferences、packs、本地环境 | — | — | — |
+| `gc` | index、state、history、`~/.ddo/tmp/` | — | — | 仅 `--apply` 时清理孤儿索引/临时目录/过期历史归档（不改活跃 state） |
 
 ### 4.3 关键写入时机细则
 

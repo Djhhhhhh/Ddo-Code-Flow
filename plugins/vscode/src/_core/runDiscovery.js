@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawnSync } = require('child_process');
+const { readZipEntryText } = require('./zipReader');
 
 /** 展开 ~ 前缀；空值回落缺省索引路径。 */
 function expandIndexPath(p) {
@@ -168,14 +168,12 @@ function summarizeEvent(ev, indexPath) {
   };
 }
 
-/** zip 归档内 .state.json 流式读取（unzip -p，零解压落盘；任何失败 → null 降级）。 */
+/** zip 归档内 .state.json 只读提取（纯 Node zipReader，零解压落盘；任何失败 → null 降级）。 */
 function loadStateFromZip(zipPath) {
   try {
-    const r = spawnSync('unzip', ['-p', zipPath, '.state.json'], {
-      timeout: 3000, encoding: 'utf8', maxBuffer: 512 * 1024,
-    });
-    if (r.status !== 0 || !r.stdout) return null;
-    const state = JSON.parse(r.stdout);
+    const text = readZipEntryText(zipPath, '.state.json', { maxBytes: 512 * 1024 });
+    if (!text) return null;
+    const state = JSON.parse(text);
     return minimalValid(state) ? state : null;
   } catch {
     return null;

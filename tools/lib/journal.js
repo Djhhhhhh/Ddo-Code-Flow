@@ -1,11 +1,11 @@
 'use strict';
 // .usage.jsonl 使用日志（STATE-SPEC §3.7 / F 区）：仅追加、纯复盘、不驱动控制流（I-J1）。
-// append 语义同 history.append 先例（STATE-SPEC §5.3 → A3）：读全文→补行尾 LF→拼接→atomicWrite；
+// 采用同目录文件锁（.usage.jsonl.lock）+ fs.appendFileSync 追加写，并发零丢行；
 // seq = 现存最大 seq + 1（允许空洞 = 崩溃窗口合法产物，消费方不得假设连续）。
 
 const fs = require('fs');
 const path = require('path');
-const { atomicWrite } = require('./fsutil');
+const { withLock } = require('./fsutil');
 
 const JOURNAL_FILE = '.usage.jsonl';
 
@@ -19,15 +19,20 @@ function journalPath(runDir) {
   return path.join(runDir, JOURNAL_FILE);
 }
 
-/** 读全文并计算现存最大 seq（文件缺失返回 {prev:'',max:0}；破行跳过——空洞/半行容错）。 */
-function scan(file) {
+function journalLockPath(runDir) {
+  return path.join(runDir, `${JOURNAL_FILE}.lock`);
+}
+
+/** 扫描现存最大 seq 与末尾是否缺换行（文件缺失返回 {max:0, needsLeadingLf:false}；破行跳过）。 */
+function scanMaxSeq(file) {
   let prev = '';
   try {
     prev = fs.readFileSync(file, 'utf8');
-    if (prev.length && !prev.endsWith('\n')) prev += '\n';
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
+    return { max: 0, needsLeadingLf: false };
   }
+  const needsLeadingLf = prev.length > 0 && !prev.endsWith('\n');
   let max = 0;
   for (const line of prev.split('\n')) {
     const t = line.trim();
@@ -37,7 +42,7 @@ function scan(file) {
       if (Number.isInteger(j.seq) && j.seq > max) max = j.seq;
     } catch { /* 破行（半截崩溃产物）跳过，不阻断追加 */ }
   }
-  return { prev, max };
+  return { max, needsLeadingLf };
 }
 
 /**
@@ -52,11 +57,15 @@ function append(runDir, event) {
   }
   if (typeof event.at !== 'string' || !event.at) throw new Error('journal 事件缺少 at（ISO 时刻）');
   const file = journalPath(runDir);
-  const { prev, max } = scan(file);
-  const { at, ...rest } = event;
-  const record = { seq: max + 1, at, ...rest };
-  atomicWrite(file, `${prev}${JSON.stringify(record)}\n`);
-  return record;
+  return withLock(journalLockPath(runDir), () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const { max, needsLeadingLf } = scanMaxSeq(file);
+    const { at, ...rest } = event;
+    const record = { seq: max + 1, at, ...rest };
+    const prefix = needsLeadingLf ? '\n' : '';
+    fs.appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`, 'utf8');
+    return record;
+  });
 }
 
 /** 纯审计事件追加（STATE-SPEC §3.7「其余事件」分支）：失败 stderr 警告、不抛错不回滚

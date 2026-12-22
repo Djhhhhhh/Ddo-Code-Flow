@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadTaskSchema, renderContract } = require('./output-schema');
+const { loadTaskSchema, renderContract, selectPrimaryOutput } = require('./output-schema');
 const { readTaskConfig } = require('./sources');
 
 const PHASE_RE = /<!-- @phase:(\d{2}) -->\r?\n([\s\S]*?)<!-- \/phase:\1 -->/g;
@@ -84,7 +84,7 @@ function assemble({ taskDir, taskName, phase, state, statePath, ddoHome }) {
   const { cfg, effective } = mergeConfig(taskDir, state, ddoHome);
   const sliced = slicePrompt(path.join(taskDir, 'prompt.md'), phase);
 
-  // 产出契约注入（生成侧软约束）：产出型相位（output 为文件名字符串）且任务带
+  // 产出契约注入（生成侧软约束）：产出型相位（string 或复合 { files, dirs? }）且任务带
   // .output.schema.json → 渲染契约块追加到指令段，agent 全程只读 md（D7）
   const decl = Array.isArray(cfg.phases)
     ? ((cfg.phases.find((p) => String(p.id).padStart(2, '0') === phase) || {}).output)
@@ -93,6 +93,20 @@ function assemble({ taskDir, taskName, phase, state, statePath, ddoHome }) {
   if (typeof decl === 'string') {
     const schema = loadTaskSchema(taskDir, taskName);
     if (schema) contractMd = renderContract(schema, decl);
+  } else if (decl && Array.isArray(decl.files) && decl.files.length) {
+    const schema = loadTaskSchema(taskDir, taskName);
+    if (schema) {
+      const primaryFile = selectPrimaryOutput(decl, schema);
+      contractMd = renderContract(schema, primaryFile);
+      const extraFiles = decl.files.filter((f) => f !== primaryFile);
+      const dirs = Array.isArray(decl.dirs) ? decl.dirs : [];
+      if (extraFiles.length || dirs.length) {
+        const extraLines = ['', '### 复合产物清单（除主契约外还须满足）'];
+        if (extraFiles.length) extraLines.push(`- **附加必需文件**：${extraFiles.map((f) => `\`${f}\``).join('、')}`);
+        if (dirs.length) extraLines.push(`- **必需非空目录**：${dirs.map((d) => `\`${d}/\``).join('、')}`);
+        contractMd += `\n${extraLines.join('\n')}`;
+      }
+    }
   }
 
   const instruction = hardenInteraction(sliced.instruction) + (contractMd ? `\n\n---\n\n${contractMd}` : '');

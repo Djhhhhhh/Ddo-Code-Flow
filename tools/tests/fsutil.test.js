@@ -324,3 +324,60 @@ test('assertState / assertArtifacts：拒绝含反斜杠 .. 与 Windows 绝对�
     assert.throws(() => assertState(st), /runDir-relative path/, `应拦截 ${badPath}`);
   }
 });
+
+test('journal.append 与 history.append：多子进程并发追加零丢行、seq 严格无重复且恢复缺换行末行', async () => {
+  const sb = sandbox();
+  const { spawn } = require('node:child_process');
+  const journalLib = path.join(__dirname, '..', 'lib', 'journal.js');
+  const historyLib = path.join(__dirname, '..', 'lib', 'history.js');
+  try {
+    const runDir = path.join(sb.dir, 'run');
+    const homeDir = path.join(sb.dir, 'ddo-home');
+    fs.mkdirSync(runDir, { recursive: true });
+    fs.mkdirSync(path.join(homeDir, 'history'), { recursive: true });
+    // 预置无尾换行的损坏残行，验证追加不会粘连破坏新行
+    fs.writeFileSync(path.join(runDir, '.usage.jsonl'), '{"broken":true', 'utf8');
+    fs.writeFileSync(path.join(homeDir, 'history', 'runs.jsonl'), '{"runId":"pre"}', 'utf8');
+
+    const workers = 6;
+    const perWorker = 5;
+    const workerCode = `
+      const j = require(${JSON.stringify(journalLib)});
+      const h = require(${JSON.stringify(historyLib)});
+      const runDir = process.argv[1];
+      const homeDir = process.argv[2];
+      const wid = process.argv[3];
+      const n = Number(process.argv[4]);
+      for (let i = 0; i < n; i++) {
+        j.append(runDir, { event: 'advanced', command: 'next', stage: 's', detail: wid + '-' + i, at: new Date().toISOString() });
+        h.append({ runId: 'r-' + wid + '-' + i, title: 't', finalStatus: 'done' }, homeDir);
+      }
+    `;
+    await Promise.all(Array.from({ length: workers }, (_, w) => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ['-e', workerCode, runDir, homeDir, String(w), String(perWorker)], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let err = '';
+      child.stderr.on('data', (d) => { err += d.toString(); });
+      child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`worker ${w} exit ${code}: ${err}`))));
+    })));
+
+    const total = workers * perWorker;
+    const jLines = fs.readFileSync(path.join(runDir, '.usage.jsonl'), 'utf8').trim().split('\n');
+    const parsedJ = [];
+    for (const line of jLines) {
+      try { parsedJ.push(JSON.parse(line)); } catch { /* 预置半截破行跳过 */ }
+    }
+    assert.equal(parsedJ.length, total, `journal 并发追加应零丢行（期望 ${total}，实际 ${parsedJ.length}）`);
+    const seqs = parsedJ.map((r) => r.seq).sort((a, b) => a - b);
+    assert.deepStrictEqual(seqs, Array.from({ length: total }, (_, i) => i + 1), 'journal seq 应严格覆盖 1..N 无重复');
+
+    const hLines = fs.readFileSync(path.join(homeDir, 'history', 'runs.jsonl'), 'utf8').trim().split('\n');
+    assert.equal(hLines.length, total + 1, `history 并发追加应零丢行（含预置 1 行共 ${total + 1}）`);
+    const parsedH = hLines.map((l) => JSON.parse(l));
+    assert.equal(parsedH[0].runId, 'pre');
+    assert.equal(new Set(parsedH.map((r) => r.runId)).size, total + 1);
+  } finally {
+    cleanup(sb);
+  }
+});

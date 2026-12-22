@@ -2,28 +2,36 @@
 // tools/commands/subflow.js — 子流程编排命令（subflow start / subflow close）。
 
 const path = require('node:path');
-const { readState, assertState } = require('../lib/state');
+const { readState, assertState, withStateLock } = require('../lib/state');
 const { subflowStart, subflowClose } = require('../lib/subflow');
 const { nowIso, tasksDirFor } = require('../lib/cli-helpers');
 
 function subflowStartCmd(f) {
   const statePath = path.resolve(f.state);
-  const parent = readState(statePath);
-  assertState(parent);
-  return subflowStart({
-    parentStatePath: statePath,
-    atStage: f.at,
-    title: f.title,
-    workflow: f.workflow === undefined ? 'basic' : f.workflow,
-    config: f.config,
-    at: nowIso(),
-    tasksDir: tasksDirFor(f, parent),
-    workflowsDir: f['workflows-dir'] ? path.resolve(f['workflows-dir']) : null,
+  return withStateLock(statePath, () => {
+    const parent = readState(statePath);
+    assertState(parent);
+    return subflowStart({
+      parentStatePath: statePath,
+      atStage: f.at,
+      title: f.title,
+      workflow: f.workflow === undefined ? 'basic' : f.workflow,
+      config: f.config,
+      at: nowIso(),
+      tasksDir: tasksDirFor(f, parent),
+      workflowsDir: f['workflows-dir'] ? path.resolve(f['workflows-dir']) : null,
+    });
   });
 }
 
 function subflowCloseCmd(f) {
-  return subflowClose({ parentStatePath: path.resolve(f.state), id: f.id, abandon: f.abandon === true, at: nowIso() });
+  const statePath = path.resolve(f.state);
+  return withStateLock(statePath, () => subflowClose({
+    parentStatePath: statePath,
+    id: f.id,
+    abandon: f.abandon === true,
+    at: nowIso(),
+  }));
 }
 
 const commands = [

@@ -58,18 +58,26 @@ function withLock(lockFile, fn) {
       fd = fs.openSync(lockFile, 'wx');
       break; // 拿到锁
     } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      try {
-        const age = Date.now() - fs.statSync(lockFile).mtimeMs;
-        if (age > LOCK_STALE_MS) {
-          fs.unlinkSync(lockFile); // 打破陈旧锁，下轮自取
-          continue;
+      if (e.code === 'EEXIST') {
+        try {
+          const age = Date.now() - fs.statSync(lockFile).mtimeMs;
+          if (age > LOCK_STALE_MS) {
+            fs.unlinkSync(lockFile); // 打破陈旧锁，下轮自取
+            continue;
+          }
+        } catch (_) { /* 锁刚好消失，重试 */ }
+        if (Date.now() > deadline) {
+          throw new Error(`lock timeout: ${lockFile}`);
         }
-      } catch (_) { /* 锁刚好消失，重试 */ }
-      if (Date.now() > deadline) {
-        throw new Error(`lock timeout: ${lockFile}`);
+        sleepSync(LOCK_RETRY_MS);
+        continue;
       }
-      sleepSync(LOCK_RETRY_MS);
+      // Windows NTFS 并发删除竞态（STATUS_DELETE_PENDING）会抛出瞬态 EPERM/EACCES/EBUSY，截止前短退避重试
+      if (RENAME_RETRY_CODES.has(e.code) && Date.now() <= deadline) {
+        sleepSync(LOCK_RETRY_MS);
+        continue;
+      }
+      throw e;
     }
   }
   try {

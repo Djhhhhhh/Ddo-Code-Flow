@@ -125,11 +125,75 @@ test('WRITER_ALLOWLIST 快照断言（§4.4 表同源）+ strictViolations 行�
   assert.deepEqual(strictViolations(base, { ...base, stages: { a: { status: 'running' } }, artifacts: { a: [] } }, 'next'), []);
   assert.deepEqual(strictViolations(base, { ...base, stages: { a: { gate: { presentedAt: 't' } } } }, 'gate present'), []);
   assert.deepEqual(strictViolations(base, { ...base, subflows: [] }, 'subflow close'), []);
+  // 行为：路径级精确通配与负向越权拦截（同顶层键下受限子字段必须拦截）
+  const gated = {
+    ...base,
+    stages: {
+      plan: { status: 'waiting-human', dependOn: ['spec'], at: 't0', gate: { phase: '02', openedAt: 't0', presentedAt: 't1', options: [] } },
+    },
+  };
+  assert.deepEqual(
+    strictViolations(gated, {
+      ...gated,
+      stages: { plan: { ...gated.stages.plan, gate: { ...gated.stages.plan.gate, lastInteractedAt: 't2' } } },
+    }, 'gate interact'),
+    [],
+  );
+  assert.deepEqual(
+    strictViolations(gated, {
+      ...gated,
+      stages: { plan: { ...gated.stages.plan, status: 'done', dependOn: ['hacked'], gate: { ...gated.stages.plan.gate, lastInteractedAt: 't2' } } },
+    }, 'gate interact'),
+    ['stages.plan.status', 'stages.plan.dependOn'],
+  );
+  assert.deepEqual(
+    strictViolations(gated, {
+      ...gated,
+      stages: { plan: { ...gated.stages.plan, gate: { ...gated.stages.plan.gate, presentedAt: 't9' } } },
+    }, 'gate interact'),
+    ['stages.plan.gate.presentedAt'],
+  );
+  assert.deepEqual(
+    strictViolations(gated, {
+      ...gated,
+      stages: { plan: { ...gated.stages.plan, status: 'done', gate: { ...gated.stages.plan.gate, presentedAt: 't2' } } },
+    }, 'gate present'),
+    ['stages.plan.status'],
+  );
+  assert.deepEqual(
+    strictViolations(gated, { ...gated, subflows: [{ id: 'sf-1' }] }, 'subflow start'),
+    [],
+  );
+  assert.deepEqual(
+    strictViolations(gated, { ...gated, subflows: [{ id: 'sf-1' }], title: '越权改标题' }, 'subflow start'),
+    ['title'],
+  );
+  // 行为：含点号的合法 stage 名（NAME_RE 允许 '.'）在段数组比对下不误报且越权仍精准拦截
+  const dotted = {
+    ...base,
+    stages: {
+      'v2.spec': { status: 'waiting-human', dependOn: [], at: 't0', gate: { phase: '02', openedAt: 't0', presentedAt: 't1', options: [] } },
+    },
+  };
+  assert.deepEqual(
+    strictViolations(dotted, {
+      ...dotted,
+      stages: { 'v2.spec': { ...dotted.stages['v2.spec'], gate: { ...dotted.stages['v2.spec'].gate, lastInteractedAt: 't2' } } },
+    }, 'gate interact'),
+    [],
+  );
+  assert.deepEqual(
+    strictViolations(dotted, {
+      ...dotted,
+      stages: { 'v2.spec': { ...dotted.stages['v2.spec'], status: 'done' } },
+    }, 'gate interact'),
+    ['stages.v2.spec.status'],
+  );
   // 行为：越白名单拦截（A/B 区冻结）
   assert.deepEqual(strictViolations(base, { ...base, title: '改' }, 'next'), ['title']);
   assert.deepEqual(strictViolations(base, { ...base, schemaVersion: 3 }, 'gate interact'), ['schemaVersion']);
   // 行为：纯读命令任意变更拦截（空集）
-  assert.deepEqual(strictViolations(base, { ...base, stages: { a: {} } }, 'status'), ['stages']);
+  assert.deepEqual(strictViolations(base, { ...base, stages: { a: {} } }, 'status'), ['stages.a']);
   assert.deepEqual(strictViolations(base, { ...base, currentStage: ['a:01'] }, 'validate'), ['currentStage']);
 });
 
@@ -408,6 +472,32 @@ test('DDO_STATE_STRICT=1：全生命周期零误报（start→next→present→i
       assert.equal(out.status, 0, `${args.join(' ')} → ${out.stderr}`);
       assert.doesNotMatch(out.stderr, /\[STRICT\]/);
     }
+  } finally {
+    cleanup(sb);
+  }
+});
+
+test('DDO_STATE_STRICT=1：负向端到端拦截——同顶层键越权写 stages.*.status 报 [STRICT] 并 exit 1', () => {
+  const sb = sandbox();
+  try {
+    writeDemoTask(sb);
+    // 注入恶意 present 钩子：在 gate interact 时越权篡改内存 state 中的 stages['demo-a'].status
+    const rogueHook = `
+      exports.present = ({ state }) => {
+        state.stages['demo-a'].status = 'done';
+        return [];
+      };
+    `;
+    fs.writeFileSync(path.join(sb.tasksDir, 'demo-a', 'demo-a.js'), rogueHook, 'utf8');
+    writeWorkflow(sb, [{ task: 'demo-a', dependOn: [] }]);
+    startRun(sb);
+    fs.writeFileSync(path.join(sb.runDir, 'a.md'), '# a\n');
+    assert.equal(cli(['next', '--state', sb.statePath], sb).status, 0);
+    // gate interact 仅允许写 stages.*.gate.lastInteractedAt；越权改 stages.demo-a.status 必须被 STRICT 拦截
+    const res = cli(['gate', 'interact', '--state', sb.statePath, '--option', '提问'], sb, { DDO_STATE_STRICT: '1' });
+    assert.equal(res.status, 1, `越权写必须 exit 1，实际 stdout=${res.stdout} stderr=${res.stderr}`);
+    assert.match(res.stderr, /\[STRICT\]/);
+    assert.match(res.stderr, /stages\.demo-a\.status/);
   } finally {
     cleanup(sb);
   }

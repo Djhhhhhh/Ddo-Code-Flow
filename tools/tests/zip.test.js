@@ -120,3 +120,132 @@ test('zipDir：压缩收益——高重复文本产物明显小于原目录', ()
     cleanup(sb);
   }
 });
+
+test('plugins/core/zipReader：零依赖纯 Node 读取 Store(0)/Deflate(8)/UTF-8/完整性校验/防 zip-bomb 与插件全链路集成', () => {
+  const zipReader = require(path.join(__dirname, '..', '..', 'plugins', 'core', 'zipReader.js'));
+  const { loadStateFromZip } = require(path.join(__dirname, '..', '..', 'plugins', 'core', 'runDiscovery.js'));
+  const { collectArtifacts, collectStateFiles } = require(path.join(__dirname, '..', '..', 'plugins', 'core', 'artifactView.js'));
+  const { buildSearchIndex } = require(path.join(__dirname, '..', '..', 'plugins', 'core', 'historySearch.js'));
+  const sb = sandbox();
+  try {
+    const stateObj = {
+      runId: '20261222-120000-abcd',
+      title: '纯 Node ZIP 读取验证',
+      startedAt: '2026-12-22T12:00:00.000+08:00',
+      dirs: { projectRoot: sb.dir, runDir: path.join(sb.dir, 'run') },
+      currentStage: [],
+      stages: { spec: { status: 'done', dependOn: [], at: '2026-12-22T12:00:00.000+08:00' } },
+      artifacts: {
+        spec: [{ phase: '01', recordedAt: '2026-12-22T12:00:00.000+08:00', trigger: 'next', files: [{ path: '中文/规格.md', bytes: 1, sha256: '0'.repeat(64) }] }],
+      },
+    };
+    const randomBin = crypto.randomBytes(256); // 不可压 → method 0 (Store)
+    const bigText = '# 规格说明\n中文内容测试\n'.repeat(120); // 高重复 → method 8 (Deflate)
+    const usageLine = '{"seq":1,"at":"2026-12-22T12:00:00.000+08:00","event":"decision","stage":"spec","option":"同意","note":"ZIP_SEARCH_MARKER"}\n';
+    const zipBuf = buildZip([
+      { name: '.state.json', data: Buffer.from(JSON.stringify(stateObj, null, 2), 'utf8') },
+      { name: 'store.bin', data: randomBin },
+      { name: '中文/规格.md', data: Buffer.from(bigText, 'utf8') },
+      { name: '.usage.jsonl', data: Buffer.from(usageLine, 'utf8') },
+    ]);
+    const zipFile = path.join(sb.dir, 'archive.zip');
+    fs.writeFileSync(zipFile, zipBuf);
+
+    // 1. listZipEntries 与 Store/Deflate/UTF-8 解码
+    const list = zipReader.listZipEntries(zipFile);
+    assert.equal(list.size, 4);
+    assert.equal(list.get('store.bin').method, 0);
+    assert.equal(list.get('中文/规格.md').method, 8);
+    assert.ok(zipReader.readZipEntryBuffer(zipFile, 'store.bin').equals(randomBin));
+    assert.equal(zipReader.readZipEntryText(zipFile, '中文/规格.md'), bigText);
+    assert.equal(zipReader.readZipEntryText(zipFile, 'not-exists.md'), null);
+
+    // 2. EOCD 带尾部 comment 兼容
+    const comment = Buffer.from('ddo-archive-comment', 'utf8');
+    const withComment = Buffer.concat([zipBuf, comment]);
+    withComment.writeUInt16LE(comment.length, zipBuf.length - 2);
+    const commentZip = path.join(sb.dir, 'comment.zip');
+    fs.writeFileSync(commentZip, withComment);
+    assert.equal(zipReader.readZipEntryText(commentZip, '中文/规格.md'), bigText);
+
+    // 3. maxBytes 预检保护 + 伪造小 uncompressedSize 触发 inflateRawSync maxOutputLength 拦截（防 zip bomb）
+    assert.equal(zipReader.readZipEntryText(zipFile, '中文/规格.md', { maxBytes: 16 }), null);
+    const forgedBomb = Buffer.from(zipBuf);
+    const eocdOff = zipReader.findEocdOffset(forgedBomb);
+    const cdOff = forgedBomb.readUInt32LE(eocdOff + 16);
+    const cdEnd = cdOff + forgedBomb.readUInt32LE(eocdOff + 12);
+    for (let p = cdOff; p < cdEnd;) {
+      const nLen = forgedBomb.readUInt16LE(p + 28);
+      const eLen = forgedBomb.readUInt16LE(p + 30);
+      const cLen = forgedBomb.readUInt16LE(p + 32);
+      const name = forgedBomb.subarray(p + 46, p + 46 + nLen).toString('utf8');
+      if (name === '中文/规格.md') {
+        forgedBomb.writeUInt32LE(10, p + 24); // 伪造 CD uncompressedSize = 10 绕过头预检
+      }
+      p += 46 + nLen + eLen + cLen;
+    }
+    const bombZip = path.join(sb.dir, 'bomb.zip');
+    fs.writeFileSync(bombZip, forgedBomb);
+    assert.equal(zipReader.readZipEntryText(bombZip, '中文/规格.md', { maxBytes: 64 }), null);
+
+    // 4. CRC32 损坏、加密条目（flags & 0x0001）、截断 CD 与非法文件全部优雅降级
+    const badCrcBuf = Buffer.from(zipBuf);
+    badCrcBuf.writeUInt32LE(0xdeadbeef, cdOff + 16); // 破坏首条目 CD CRC32
+    const badCrcZip = path.join(sb.dir, 'bad-crc.zip');
+    fs.writeFileSync(badCrcZip, badCrcBuf);
+    assert.equal(zipReader.readZipEntryText(badCrcZip, '.state.json'), null);
+
+    const encBuf = Buffer.from(zipBuf);
+    encBuf.writeUInt16LE(encBuf.readUInt16LE(cdOff + 8) | 0x0001, cdOff + 8); // 标记加密
+    const encZip = path.join(sb.dir, 'enc.zip');
+    fs.writeFileSync(encZip, encBuf);
+    assert.equal(zipReader.readZipEntryText(encZip, '.state.json'), null);
+
+    const truncCdBuf = Buffer.from(zipBuf);
+    truncCdBuf.writeUInt16LE(99, eocdOff + 10); // 声明 99 条但实际仅 4 条（截断 CD）
+    const truncCdZip = path.join(sb.dir, 'trunc-cd.zip');
+    fs.writeFileSync(truncCdZip, truncCdBuf);
+    assert.equal(zipReader.listZipEntries(truncCdZip).size, 0);
+
+    const badZip = path.join(sb.dir, 'corrupt.zip');
+    fs.writeFileSync(badZip, Buffer.from('not-a-zip-file'));
+    assert.equal(zipReader.listZipEntries(badZip).size, 0);
+    assert.equal(zipReader.readZipEntryText(badZip, '.state.json'), null);
+    assert.equal(zipReader.readZipEntryText(path.join(sb.dir, 'missing.zip'), '.state.json'), null);
+
+    // 5. 插件核心全链路集成：runDiscovery + artifactView + historySearch
+    const loadedState = loadStateFromZip(zipFile);
+    assert.ok(loadedState);
+    assert.equal(loadedState.runId, stateObj.runId);
+    assert.equal(loadStateFromZip(badZip), null);
+
+    const artifacts = collectArtifacts(loadedState, { archiveOnly: true, archiveZip: zipFile });
+    const specArt = artifacts.find((a) => a.rel === '中文/规格.md');
+    assert.ok(specArt, '应登记归档内的 UTF-8 产物');
+    assert.equal(specArt.content, bigText);
+    const stateFiles = collectStateFiles(loadedState, { archiveOnly: true, archiveZip: zipFile });
+    const logArt = stateFiles.find((a) => a.rel === '.usage.jsonl');
+    assert.ok(logArt && logArt.content && logArt.content.includes('ZIP_SEARCH_MARKER'));
+
+    const ddoHome = path.join(sb.dir, 'ddo-home');
+    const histDir = path.join(ddoHome, 'history');
+    fs.mkdirSync(histDir, { recursive: true });
+    fs.writeFileSync(path.join(ddoHome, 'index.json'), '{}', 'utf8');
+    fs.writeFileSync(path.join(histDir, `${stateObj.runId}.zip`), zipBuf);
+    fs.writeFileSync(path.join(histDir, 'runs.jsonl'), `${JSON.stringify({
+      runId: stateObj.runId,
+      title: stateObj.title,
+      startedAt: stateObj.startedAt,
+      endedAt: '2026-12-22T12:10:00.000+08:00',
+      finalStatus: 'done',
+      statePath: path.join(sb.dir, 'run', '.state.json'),
+    })}\n`, 'utf8');
+    const searchIdx = buildSearchIndex({ indexPath: path.join(ddoHome, 'index.json'), projectRoots: [] });
+    assert.ok(
+      searchIdx.records.some((r) => r.runId === stateObj.runId && r.kind === 'usage' && r.event && String(r.event.note).includes('ZIP_SEARCH_MARKER')),
+      'historySearch 应能通过纯 Node zipReader 索引归档内的 .usage.jsonl 决策事件',
+    );
+  } finally {
+    cleanup(sb);
+  }
+});

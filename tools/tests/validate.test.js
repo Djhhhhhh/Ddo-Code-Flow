@@ -278,3 +278,103 @@ test('validate test-scope / test-design / test-unit / test-api / test-e2e：核�
     cleanup(sb);
   }
 });
+
+test('复合产物 { files, dirs }：exec 注入 Output Contract + validate 精准校验 Markdown/JSON 契约目标', () => {
+  const sb = sandbox();
+  try {
+    const tasksDir = path.join(sb.dir, 'custom-tasks');
+
+    // 1. Markdown 契约复合声明：主 md 不在 files[0]（meta.json 在首位），且含附加辅助 md 与 dirs
+    const mdTaskDir = path.join(tasksDir, 'bundle-md');
+    fs.mkdirSync(mdTaskDir, { recursive: true });
+    fs.writeFileSync(path.join(mdTaskDir, 'prompt.md'), '# Bundle MD\n请按契约产出文档与附件。\n');
+    fs.writeFileSync(path.join(mdTaskDir, 'config.json'), JSON.stringify({
+      name: 'bundle-md',
+      version: '1.0.0',
+      phases: [{
+        id: '01',
+        type: 'action',
+        summary: '复合 Markdown 产出',
+        output: { files: ['meta.json', 'summary.md', 'appendix.md'], dirs: ['parts'] },
+      }],
+    }));
+    fs.writeFileSync(path.join(mdTaskDir, 'bundle-md.output.schema.json'), JSON.stringify({
+      description: '复合 Markdown 产物契约',
+      outputFormat: 'markdown',
+      document: { title: '复合摘要', titleFormat: '固定文本' },
+      sections: [
+        { heading: '核心结论', level: 2, required: true, format: 'prose' },
+      ],
+    }));
+
+    writeState(sb, {
+      currentStage: ['bundle-md:01'],
+      stages: { 'bundle-md': { status: 'running', dependOn: [], at: 'x' } },
+    });
+
+    // exec 必须正常渲染并注入 Output Contract 与复合产物清单（含附加 appendix.md）
+    const execRes = cli(['exec', '--state', sb.statePath, '--task', 'bundle-md', '--phase', '01', '--tasks-dir', tasksDir], sb);
+    assert.equal(execRes.status, 0, execRes.stderr);
+    assert.match(execRes.stdout, /Output Contract（产出契约：summary\.md）/);
+    assert.match(execRes.stdout, /## 核心结论/);
+    assert.match(execRes.stdout, /`meta\.json`/);
+    assert.match(execRes.stdout, /`appendix\.md`/);
+    assert.match(execRes.stdout, /`parts\/`/);
+
+    // 写入合法 meta.json、appendix.md（无主契约必填章节）与 parts/，但主契约 summary.md 缺必填章节 → 必须被 validate 拦截
+    fs.mkdirSync(path.join(sb.runDir, 'parts'), { recursive: true });
+    fs.writeFileSync(path.join(sb.runDir, 'parts', '01.md'), '# part 1\n');
+    fs.writeFileSync(path.join(sb.runDir, 'meta.json'), '{"ok":true}\n');
+    fs.writeFileSync(path.join(sb.runDir, 'appendix.md'), '# 附录\n仅补充数据，无需主文档必填章节。\n');
+    fs.writeFileSync(path.join(sb.runDir, 'summary.md'), '# 标题\n只有正文，缺核心结论\n');
+    const badMd = cli(['validate', '--state', sb.statePath, '--task', 'bundle-md', '--phase', '01', '--tasks-dir', tasksDir], sb);
+    assert.equal(badMd.status, 1);
+    assert.match(badMd.stderr, /缺少必需 section "## 核心结论"/);
+
+    // 补齐主契约 summary.md 必填章节后校验通过（附加 appendix.md 不被误判过度校验）
+    fs.writeFileSync(path.join(sb.runDir, 'summary.md'), '# 标题\n## 核心结论\n已补齐。\n');
+    const okMd = cli(['validate', '--state', sb.statePath, '--task', 'bundle-md', '--phase', '01', '--tasks-dir', tasksDir], sb);
+    assert.equal(okMd.status, 0, okMd.stderr);
+    assert.equal(JSON.parse(okMd.stdout).validated, true);
+
+    // 2. JSON 契约复合声明：含主 JSON、Markdown 与辅助 JSON，仅对主 JSON 跑 jsonFields 校验
+    const jsonTaskDir = path.join(tasksDir, 'bundle-json');
+    fs.mkdirSync(jsonTaskDir, { recursive: true });
+    fs.writeFileSync(path.join(jsonTaskDir, 'prompt.md'), '# Bundle JSON\n');
+    fs.writeFileSync(path.join(jsonTaskDir, 'config.json'), JSON.stringify({
+      name: 'bundle-json',
+      version: '1.0.0',
+      phases: [{
+        id: '01',
+        type: 'action',
+        summary: '复合 JSON 产出',
+        output: { files: ['main.json', 'note.md', 'extra-meta.json'] },
+      }],
+    }));
+    fs.writeFileSync(path.join(jsonTaskDir, 'bundle-json.output.schema.json'), JSON.stringify({
+      description: '主 JSON 契约',
+      outputFormat: 'json',
+      document: { title: '主数据', titleFormat: '固定文本' },
+      jsonFields: [{ name: 'title', type: 'string', required: true, description: '标题' }],
+      sections: [{ heading: '概览', level: 2, required: true, format: 'prose' }],
+    }));
+
+    writeState(sb, {
+      currentStage: ['bundle-json:01'],
+      stages: { 'bundle-json': { status: 'running', dependOn: [], at: 'x' } },
+    });
+    const execJson = cli(['exec', '--state', sb.statePath, '--task', 'bundle-json', '--phase', '01', '--tasks-dir', tasksDir], sb);
+    assert.equal(execJson.status, 0, execJson.stderr);
+    assert.match(execJson.stdout, /Output Contract（产出契约：main\.json）/);
+    assert.match(execJson.stdout, /`note\.md`/);
+
+    fs.writeFileSync(path.join(sb.runDir, 'main.json'), JSON.stringify({ title: 'ok' }));
+    fs.writeFileSync(path.join(sb.runDir, 'note.md'), '# note\n');
+    fs.writeFileSync(path.join(sb.runDir, 'extra-meta.json'), JSON.stringify({ rendered: true })); // 无 title，不应被误判
+    const okJson = cli(['validate', '--state', sb.statePath, '--task', 'bundle-json', '--phase', '01', '--tasks-dir', tasksDir], sb);
+    assert.equal(okJson.status, 0, okJson.stderr);
+    assert.equal(JSON.parse(okJson.stdout).validated, true);
+  } finally {
+    cleanup(sb);
+  }
+});
