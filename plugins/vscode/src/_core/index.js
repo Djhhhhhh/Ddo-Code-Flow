@@ -9,14 +9,17 @@ const runDiscovery = require('./runDiscovery');
 const stateView = require('./stateView');
 const artifactView = require('./artifactView');
 const historySearch = require('./historySearch');
+const zipReader = require('./zipReader');
 
 module.exports = {
   runDiscovery,
   stateView,
   artifactView,
   historySearch,
+  zipReader,
   ...runDiscovery,
   ...stateView,
   ...artifactView,
   ...historySearch,
+  ...zipReader,
 };

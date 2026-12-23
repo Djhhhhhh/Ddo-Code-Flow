@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { listZipEntries, readZipEntryText } = require('./zipReader');
 
 const TEXT_EXT = new Set([
   '.md', '.markdown', '.txt', '.json', '.jsonl', '.log', '.js', '.mjs', '.cjs', '.ts', '.html', '.htm',
@@ -125,35 +126,18 @@ function collectStateFiles(state, opts) {
   return out;
 }
 
-/** zip 条目清单（name → 未压缩字节数）；解析失败 → 空 Map（用户修订 2026-11-15：归档产物流式预览）。 */
+/** zip 条目清单（name → 未压缩字节数）；纯 Node 只读解析，失败 → 空 Map。 */
 function zipEntrySizes(zipPath) {
   const sizes = new Map();
-  let r;
-  try {
-    r = spawnSync('unzip', ['-l', zipPath], { timeout: 3000, encoding: 'utf8', maxBuffer: 256 * 1024 });
-  } catch {
-    return sizes;
-  }
-  if (!r || r.status !== 0 || !r.stdout) return sizes;
-  // 行形态：`  <Length>  <Date> <Time>  <Name>`（日期为 MM-DD-YYYY / YYYY-MM-DD 通用形态）
-  for (const line of r.stdout.split('\n')) {
-    const m = line.match(/^\s*(\d+)\s+[\d-]+\s+[\d:]+\s+(.+?)\s*$/);
-    if (m && !m[2].endsWith('/')) sizes.set(m[2], Number(m[1]));
+  for (const [name, entry] of listZipEntries(zipPath)) {
+    if (!entry.isDirectory) sizes.set(name, entry.size);
   }
   return sizes;
 }
 
-/** zip 内单条目流式读取（unzip -p，零解压落盘；失败 → null）。 */
+/** zip 内单条目只读提取（纯 Node zipReader，零解压落盘；受单文件内联上限保护；失败 → null）。 */
 function readZipEntry(zipPath, entry) {
-  try {
-    const r = spawnSync('unzip', ['-p', zipPath, entry], {
-      timeout: 3000, encoding: 'utf8', maxBuffer: MAX_TOTAL_BYTES,
-    });
-    if (r.status !== 0 || r.stdout == null) return null;
-    return r.stdout;
-  } catch {
-    return null;
-  }
+  return readZipEntryText(zipPath, entry, { maxBytes: MAX_FILE_BYTES });
 }
 
 /** 归档模式内联判定：按 zip 清单限额 + 文本白名单流式读取；不可得 → 登记行 note。 */

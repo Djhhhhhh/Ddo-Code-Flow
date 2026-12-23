@@ -1,28 +1,47 @@
 'use strict';
 // ~/.ddo/history/runs.jsonl（02 基线 §6）：一行一个已结束 run，仅追加。
-// 本文件只含本轮登记命令（run finish）用到的追加操作；query 随 list history 登记时再引入。
+// 采用同目录文件锁（.runs.jsonl.lock）+ 末字节换行探测 + fs.appendFileSync 安全追加，并发零丢行。
 
 const fs = require('fs');
 const path = require('path');
 const { ddoHome } = require('./index-registry');
-const { atomicWrite } = require('./fsutil');
+const { atomicWrite, withLock } = require('./fsutil');
 const { zipDir } = require('./zip');
 
 function historyPath(home = ddoHome()) {
   return path.join(home, 'history', 'runs.jsonl');
 }
 
-/** 追加一行（原子追加：读全文 + 追行 + 原子写回，避免半行）。 */
+function historyLockPath(home = ddoHome()) {
+  return path.join(home, 'history', '.runs.jsonl.lock');
+}
+
+/** 仅读取文件末尾 1 字节判断是否需要补前置换行（O(1) 内存，防半行粘连）。 */
+function needsLeadingNewline(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const st = fs.fstatSync(fd);
+    if (st.size === 0) return false;
+    const buf = Buffer.alloc(1);
+    fs.readSync(fd, buf, 0, 1, st.size - 1);
+    return buf[0] !== 0x0a;
+  } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    throw e;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/** 追加一行（文件锁互斥 + appendFileSync 追加写，并发零丢行）。 */
 function append(record, home = ddoHome()) {
   const file = historyPath(home);
-  let prev = '';
-  try {
-    prev = fs.readFileSync(file, 'utf8');
-    if (prev.length && !prev.endsWith('\n')) prev += '\n';
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
-  }
-  atomicWrite(file, `${prev}${JSON.stringify(record)}\n`);
+  withLock(historyLockPath(home), () => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const prefix = needsLeadingNewline(file) ? '\n' : '';
+    fs.appendFileSync(file, `${prefix}${JSON.stringify(record)}\n`, 'utf8');
+  });
 }
 
 /**

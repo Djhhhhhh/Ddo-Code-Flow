@@ -232,14 +232,18 @@ function main() {
   throw new UsageError(`未知命令: ${name}（用 --help 查看全部）`);
 }
 
-try {
-  process.exitCode = main();
-} catch (e) {
-  if (e instanceof UsageError || e.usage === true) {
-    process.stderr.write(`[用法错误] ${e.message}\n`);
-    process.exitCode = 2;
-  } else {
-    process.stderr.write(`[失败] ${e.message}\n`);
-    process.exitCode = 1;
+if (require.main === module) {
+  try {
+    process.exitCode = main();
+  } catch (e) {
+    if (e instanceof UsageError || e.usage === true) {
+      process.stderr.write(`[用法错误] ${e.message}\n`);
+      process.exitCode = 2;
+    } else {
+      process.stderr.write(`[失败] ${e.message}\n`);
+      process.exitCode = 1;
+    }
   }
 }
+
+module.exports = { REGISTRY };

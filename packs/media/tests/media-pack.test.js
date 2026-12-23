@@ -1,5 +1,5 @@
 'use strict';
-// tools/tests/media-pack.test.js — packs/media 通用自媒体 Workflow Pack 端到端沙箱验收测试。
+// packs/media/tests/media-pack.test.js — packs/media 通用自媒体 Workflow Pack 端到端沙箱验收测试。
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -7,16 +7,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { validateTaskConfig } = require('../lib/workflow');
+const { validateTaskConfig } = require('../../../tools/lib/workflow');
 
-const ROOT = path.resolve(__dirname, '..', '..');
+const ROOT = path.resolve(__dirname, '..', '..', '..');
 const CLI = path.join(ROOT, 'tools', 'cli.js');
 const MEDIA_PACK_DIR = path.join(ROOT, 'packs', 'media');
 const TASKING_PACK_DIR = path.join(ROOT, 'packs', 'tasking');
 const EVAL_PACK_DIR = path.join(ROOT, 'eval', 'bench', 'ddo-pack');
 const RENDER_CLI = path.join(MEDIA_PACK_DIR, 'scripts', 'render.js');
-const { readPngDimensions, checkUnsafeHtml, resolveVoice } = require('../../packs/media/shared/validate-common');
-const { withTimeout, toFileHref, exportBatchPng } = require('../../packs/media/shared/screenshot');
+const { readPngDimensions, checkUnsafeHtml, resolveVoice } = require('../shared/validate-common');
+const { withTimeout, toFileHref, exportBatchPng } = require('../shared/screenshot');
 
 // 最小 1x1 合法 PNG（用于视觉资产占位与 IHDR 解析测试）
 const TINY_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';

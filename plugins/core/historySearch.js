@@ -5,12 +5,12 @@
  *  - 记录集 = run 元信息 meta 条目 + .usage.jsonl 事件 usage 条目 + v1 state 门对象 gate 条目（DEC-4）；
  *  - 决策数据降级链：磁盘 .usage.jsonl > zip 内 .usage.jsonl > zip 内 state 门对象
  *    > 旧式目录归档 <historyDir>/<runId>/.state.json > 仅 meta（不变量：meta 永不丢失）；
- *  - mtime 缓存（路径/zip → mtimeMs）吸收重复 unzip；全程只读，单 run 失败静默降级计数（DEC-5）。
+ *  - mtime 缓存（路径/zip → mtimeMs）吸收重复 ZIP 解析；全程只读，单 run 失败静默降级计数（DEC-5）。
  */
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { readZipEntryText } = require('./zipReader');
 const {
   expandIndexPath, discover, readProjectRuns, readHistoryEvents, historyDirOf, loadStateFromZip,
 } = require('./runDiscovery');
@@ -70,17 +70,9 @@ function readUsageFromDisk(runDir) {
   });
 }
 
-/** zip 内单条目流式读取（unzip -p，零解压落盘；失败 → null）。 */
+/** zip 内单条目只读提取（纯 Node zipReader，零解压落盘；失败 → null）。 */
 function readZipText(zipPath, entry) {
-  try {
-    const r = spawnSync('unzip', ['-p', zipPath, entry], {
-      timeout: 3000, encoding: 'utf8', maxBuffer: 512 * 1024,
-    });
-    if (r.status !== 0 || r.stdout == null) return null;
-    return r.stdout;
-  } catch {
-    return null;
-  }
+  return readZipEntryText(zipPath, entry, { maxBytes: 512 * 1024 });
 }
 
 /** zip 内 .usage.jsonl（以 zip mtime 缓存）；语义同 readUsageFromDisk。 */

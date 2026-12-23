@@ -169,4 +169,16 @@ function runTaskValidator(validator, ctx) {
   return { ok, errors, warnings };
 }
 
-module.exports = { loadTaskSchema, renderContract, validateArtifact, loadTaskValidator, runTaskValidator };
+/** 从 output 声明（string 或复合 { files, dirs? }）统一选取契约主目标相对路径（assemble 与 validate 同源）。 */
+function selectPrimaryOutput(decl, schema) {
+  if (typeof decl === 'string') return decl;
+  if (!decl || !Array.isArray(decl.files) || !decl.files.length) return null;
+  if (schema && schema.jsonFields) {
+    return decl.files.find((f) => f.toLowerCase().endsWith('.json')) || decl.files[0];
+  }
+  return decl.files.find((f) => f.toLowerCase().endsWith('.md')) || decl.files[0];
+}
+
+module.exports = {
+  loadTaskSchema, renderContract, validateArtifact, loadTaskValidator, runTaskValidator, selectPrimaryOutput,
+};

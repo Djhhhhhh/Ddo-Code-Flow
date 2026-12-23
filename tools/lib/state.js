@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { atomicWrite, withLock } = require('./fsutil');
+const { WRITER_ALLOWLIST, strictViolations } = require('./state-strict');
 
 const heldStateLocks = new Set();
 
@@ -40,36 +41,7 @@ function writeState(statePath, state) {
 }
 
 // ---------------------------------------------------------------- v2 加性扩展（schema v2 / STATE-SPEC §3）
-
-/** 写入方白名单（R-3 / STATE-SPEC §4.4）：每命令只准写其声明字段集；
- *  未列出者（exec/validate/status/resume/list/guide/deps check）= 纯读，白名单为空集。
- *  模式语义：'*create*' 前缀 = 全量创建放行；'stages.*.gate.x' 映射到顶层键 stages 比较。 */
-const WRITER_ALLOWLIST = {
-  'run start':      ['*create*'],                                  // 全量创建（A/B/C/E 空骨架）
-  'next':           ['currentStage', 'stages', 'artifacts'],
-  'gate present':   ['stages.*.gate.presentedAt', 'stages.*.gate'],// 隐式门物化限 gate 整对象
-  'gate auto':      ['stages.*.gate.presentedAt', 'stages.*.gate.lastInteractedAt', 'currentStage', 'stages', 'artifacts'],// present/interact 语义 + next 决议路径（§4.3.6）
-  'gate interact':  ['stages.*.gate.lastInteractedAt'],
-  'rollback':       ['currentStage', 'stages', 'artifacts'],
-  'subflow start':  ['*create*child*', 'subflows'],                // 子创建+父注册
-  'subflow close':  ['subflows'],
-  'run finish':     ['currentStage'],
-};
-
-/** R-3 守卫（DDO_STATE_STRICT=1 时由 cli 挂点调用）：命令前后 state 深比对，
- *  返回越白名单的顶层键数组（空 = 合规）。before=null 表示命令前文件不存在（创建场景）。 */
-function strictViolations(before, after, command) {
-  const patterns = WRITER_ALLOWLIST[command] || [];
-  if (patterns.some((p) => p.startsWith('*create'))) return [];
-  const allowed = new Set(patterns.map((p) => p.split('.')[0]));
-  const keys = new Set([...Object.keys(before || {}), ...Object.keys(after || {})]);
-  const out = [];
-  for (const k of keys) {
-    const changed = before == null || after == null || JSON.stringify(before[k]) !== JSON.stringify(after[k]);
-    if (changed && !allowed.has(k)) out.push(k);
-  }
-  return out;
-}
+// WRITER_ALLOWLIST 与路径级深比对 strictViolations 位于 ./state-strict（统一在此 re-export 保持导出兼容）
 
 /** E 产物区校验（v2 可选段 / STATE-SPEC §3.5）：键 ⊆ stages 键（I-E3）；
  *  条目 {phase(两位), recordedAt(ISO), trigger 恒 "next", files[{path(相对防逃逸), bytes, sha256}]}。 */
