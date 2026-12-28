@@ -10,6 +10,7 @@ const { UsageError } = require('./lib/cli-helpers');
 
 const runCmds = require('./commands/run').commands;
 const flowCmds = require('./commands/flow').commands;
+const stageCmds = require('./commands/stage').commands;
 const gateCmds = require('./commands/gate').commands;
 const subflowCmds = require('./commands/subflow').commands;
 const inspectCmds = require('./commands/inspect').commands;
@@ -20,12 +21,13 @@ const packCmds = require('./commands/pack').commands;
 // ---------------------------------------------------------------- 命令注册表装配
 
 const byName = new Map(
-  [...inspectCmds, ...runCmds, ...flowCmds, ...gateCmds, ...subflowCmds, ...doctorCmds, ...gcCmds, ...packCmds].map((c) => [c.name, c]),
+  [...inspectCmds, ...runCmds, ...flowCmds, ...stageCmds, ...gateCmds, ...subflowCmds, ...doctorCmds, ...gcCmds, ...packCmds].map((c) => [c.name, c]),
 );
 const PREFERRED_ORDER = [
   'list tasks', 'list workflows',
   'run start', 'run finish',
   'rollback', 'exec', 'validate', 'next',
+  'stage splice',
   'resume', 'status',
   'gate present', 'gate interact', 'gate auto',
   'subflow start', 'subflow close',

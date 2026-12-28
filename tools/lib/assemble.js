@@ -148,7 +148,7 @@ function assemble({ taskDir, taskName, phase, state, statePath, ddoHome }) {
  * 解析 `<task>.<key>=<JSON>` 并写入 atomTasks。JSON 字面解析失败回退字符串；
  * task 不在链 / key 未在 configurable 声明 → 用法错误（usage=true，cli 按 exit 2 处理）。
  */
-function applyConfigOverrides(flagVal, preset, tasksDir, atomTasks) {
+function applyConfigOverrides(flagVal, preset, tasksDir, atomTasks, overlayTasksDir) {
   const list = Array.isArray(flagVal) ? flagVal : [flagVal];
   const stageNames = new Set(preset.stages.map((s) => s.task));
   for (const raw of list) {
@@ -175,7 +175,7 @@ function applyConfigOverrides(flagVal, preset, tasksDir, atomTasks) {
     }
     let cfg;
     try {
-      cfg = readTaskConfig(tasksDir, task); // 经 sources 合并解析（run 20261125-221045-c6ec FC-4）
+      cfg = readTaskConfig(tasksDir, task, overlayTasksDir); // 经 sources 合并解析（run 20261125-221045-c6ec FC-4）
     } catch (err) {
       throw new Error(`--config 目标任务的 config.json 不可读: ${task}（${err.message}）`);
     }

@@ -10,13 +10,13 @@ const { readDependencies, checkDependencies } = require('../lib/deps');
 const { statusView, runMeta, tryLoadState, resumeRow } = require('../lib/status-view');
 const { readPreferences } = require('../lib/preferences');
 const { WORKTREE_MODES } = require('../lib/worktree');
-const { ATOM_TASKS_DIR, NAME_RE, UsageError, tasksDirFor } = require('../lib/cli-helpers');
+const { ATOM_TASKS_DIR, NAME_RE, UsageError, tasksDirFor, overlayTasksDirFor } = require('../lib/cli-helpers');
 
 function runStatus(f) {
   const statePath = f.state;
   const state = readState(statePath);
   assertState(state);
-  return statusView(state, statePath, tasksDirFor(f, state));
+  return statusView(state, statePath, tasksDirFor(f, state), overlayTasksDirFor(f, state));
 }
 
 function runResume(f) {
@@ -30,7 +30,7 @@ function runResume(f) {
     if (!state) throw new Error(`run ${f['run-id']} 的 statePath 已失效: ${entry.statePath}`);
     const meta = runMeta(state, entry.statePath);
     return {
-      ...statusView(state, entry.statePath, tasksDirFor(f, state)),
+      ...statusView(state, entry.statePath, tasksDirFor(f, state), overlayTasksDirFor(f, state)),
       ...(meta.projectRoot ? { projectRoot: meta.projectRoot, type: meta.type } : {}),
       startedAt: state.startedAt,
       statePath: entry.statePath,
@@ -230,7 +230,7 @@ function runGuide(f) {
         ],
       },
     ],
-    hint: '逐问呈现给用户（优先宿主提问工具；检测不到该工具能力时降级为文本一问一答，答复同等效力），答案依次对应：--title / --worktree <none|single|release-dev|multi>（release-dev 附 --base-branch，multi 附 --multi-repos；非 ASCII 标题附 --branch <英文名>）/ --workflow（或自定义流程）/ --type；居所选「临时」时附加 --ephemeral；mode 问带 followUps[].mapToConfig 时，所选答案集合以 --config <task>.<key>=\'<JSON 数组>\' 传入 run start',
+    hint: '逐问呈现给用户（优先宿主提问工具；检测不到该工具能力时降级为文本一问一答，答复同等效力），答案依次对应：--title / --worktree <none|single|release-dev|multi>（release-dev 附 --base-branch，multi 附 --multi-repos；非 ASCII 标题附 --branch <英文名>）/ --workflow（或自定义流程）/ --type；居所选「临时」时附加 --ephemeral；mode 问带 followUps[].mapToConfig 时，multiSelect:true 传入 --config <task>.<key>=\'<JSON 数组>\'，multiSelect:false 传入标量字符串 --config <task>.<key>=\'"<选项名>"\'',
   };
 }
 
@@ -238,10 +238,11 @@ function depsCheck(f) {
   const state = readState(f.state);
   assertState(state);
   const tasksDir = tasksDirFor(f, state);
+  const overlayTasksDir = overlayTasksDirFor(f, state);
   let taskNames;
   if (f.task !== undefined) {
     if (!NAME_RE.test(f.task)) throw new UsageError(`--task 非法: ${f.task}`);
-    if (!sources.findTaskDir(tasksDir, f.task)) {
+    if (!sources.findTaskDir(tasksDir, f.task, overlayTasksDir)) {
       throw new Error(`原子任务不存在: ${f.task}（目录 ${tasksDir}/${f.task}；可用任务见 list tasks）`);
     }
     taskNames = [f.task];
@@ -250,9 +251,9 @@ function depsCheck(f) {
   }
   const checks = [];
   for (const t of taskNames) {
-    const deps = readDependencies(tasksDir, t);
+    const deps = readDependencies(tasksDir, t, overlayTasksDir);
     if (deps === null) continue;
-    checks.push(...checkDependencies(tasksDir, t, deps));
+    checks.push(...checkDependencies(tasksDir, t, deps, overlayTasksDir));
   }
   const missing = checks.filter((c) => !c.supported);
   return {

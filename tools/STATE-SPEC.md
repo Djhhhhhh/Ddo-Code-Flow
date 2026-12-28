@@ -18,8 +18,8 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 | 区 | 职责 | 字段（顶层键） | 生命周期 | 变更方 |
 |---|---|---|---|---|
 | A 标识区 | run 身份，创建后不可变 | `runId` `title` `startedAt` `schemaVersion` `ephemeral?` `workflow?` | 创建时定稿 | 仅 run start / subflow start（创建） |
-| B 环境区 | 运行环境与旋钮，创建后不可变 | `git` `dirs` `atomTasks` | 创建时定稿 | 仅 run start / subflow start（创建） |
-| C 进度区 | 权威机器状态（控制流唯一事实源） | `currentStage` `stages`（含 `gate` 协议子对象） | 随推进变更 | next / gate present / gate interact / gate auto / rollback / run finish |
+| B 环境区 | 运行环境与旋钮，创建后不可变（`atomTasks` 允许 `stage splice` 为新缝合节点补填默认值） | `git` `dirs` `atomTasks` | 创建时定稿 | run start / subflow start（创建）；stage splice（仅补填新节点 `atomTasks`） |
+| C 进度区 | 权威机器状态（控制流唯一事实源） | `currentStage` `stages`（含 `gate` 协议子对象） | 随推进变更 | next / stage splice / gate present / gate interact / gate auto / rollback / run finish |
 | D 编排区 | 子流程注册与溯源 | `subflows?` `subflow?` | 运行期变更 | subflow start / subflow close |
 | E 产物区 | 各阶段产物文件登记（当前有效集） | `artifacts?` | 相位推进时追加/回滚时清除 | next / rollback |
 | F 使用日志区 | 使用痕迹（**移出 state**） | —（独立文件 `.usage.jsonl`） | 仅追加 | 全部变更型命令 |
@@ -42,8 +42,8 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 | 字段 | 类型 | 必填 | 写入方 | 语义与约束 |
 |---|---|---|---|---|
 | `git` | object | 是 | run start | 单仓库：`mainBranch`/`branch`/`worktreePath`（可由引擎原生 `run start --worktree <single\|release-dev>` 自动创建并经 `gitInfo` 探测登记，结束时由 `run finish --cleanup-worktree` 经 `tools/lib/worktree.js` 安全清理且保留所有本地/远程分支）；multi：`multiRepo:true` + `container` + `repos[]`（role/name/repoPath/worktreePath/branch/mainBranch，主仓库首位，worktreePath 全局唯一，可由 `run start --worktree multi --multi-repos` 原生创建）。创建后不可变。 |
-| `dirs` | object | 是 | run start | `projectRoot`/`runDir` 绝对路径且 runDir ⊆ projectRoot（ephemeral 例外放行）；`tasksDir?` 绝对路径——**解析优先级**：`--tasks-dir` flag > `state.dirs.tasksDir` > skillRoot 缺省（`tools/cli.js` tasksDirFor），本规范固化该三级取值；`projects?` multi 同序清单。创建后不可变。 |
-| `atomTasks` | object | 是（可为空对象） | run start / subflow start | `<task>.<key> → value` 运行级旋钮（defaults 预填 + `--config` 覆盖后的终值）。创建后冻结。 |
+| `dirs` | object | 是 | run start | `projectRoot`/`runDir` 绝对路径且 runDir ⊆ projectRoot（ephemeral 例外放行）；`tasksDir?` 绝对路径——**解析优先级**：`--tasks-dir` flag > `state.dirs.tasksDir` > skillRoot 缺省（`tools/cli.js` tasksDirFor），本规范固化该三级取值；`overlayTasksDir?` 绝对路径（可选，运行级加性任务目录，缺省多源合并模式下追加于 `builtin → user → packs` 之后且保持全源同名 fail-fast，可由 `--overlay-tasks-dir` 或工作流声明式 `overlayTasksDir` 预绑定）；`projects?` multi 同序清单。创建后不可变。 |
+| `atomTasks` | object | 是（可为空对象） | run start / subflow start / stage splice | `<task>.<key> → value` 运行级旋钮（defaults 预填 + `--config` 覆盖后的终值；`stage splice` 仅可为新缝合节点补填默认值）。 |
 
 ### 3.3 C 进度区（权威状态）
 
@@ -54,8 +54,10 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 | 字段 | 类型 | 必填 | 语义 |
 |---|---|---|---|
 | `status` | enum | 是 | `pending` / `running` / `waiting-human` / `done` / `failed`（五值收敛）。状态机见下。 |
-| `dependOn` | string[] | 是 | DAG 依赖（物化自预设）。不可变。 |
+| `dependOn` | string[] | 是 | DAG 依赖（物化自预设；动态缝合时下游锚点可由 `stage splice` 改写并经 `origDependOn` 备份，回滚精确还原）。 |
 | `at` | ISO string | 是 | **最后触碰时刻**：该阶段最近一次 status 变更或 gate 写入的时刻（每次覆盖，非历史）。v2 明确其为「最后触碰」语义，不承担审计职责（审计在 F 区）。 |
+| `injectedBy` | string | 否 | 动态缝合节点标记：记录由 `stage splice` 注入时的上游锚点 `stageId`（须指向其他已存在阶段）；`rollback` 重置集合命中该锚点时触发自动卸载。 |
+| `origDependOn` | string[] | 否 | 下游锚点被 `stage splice` 改写 `dependOn` 前备份的原始依赖清单；兼作防重复缝合标记，回滚卸载时还原并删除。 |
 | `gate` | object | 否 | 确认门协议对象（仅 human 相位）。见下。 |
 
 **`gate` 协议对象（v2 有界化）**：
@@ -158,7 +160,7 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 | 字段 | 规则 |
 |---|---|
 | `seq` | 文件内单调递增正整数，从 1 起；**允许空洞**（崩溃窗口语义，见下）。 |
-| `event` | 枚举 11 种：`run-started` / `presented` / `interacted` / `decision` / `advanced` / `activated` / `rollback` / `subflow-started` / `subflow-closed` / `artifacts-recorded` / `finished`。 |
+| `event` | 枚举 13 种：`run-started` / `presented` / `interacted` / `decision` / `advanced` / `activated` / `rollback` / `subflow-started` / `subflow-closed` / `artifacts-recorded` / `finished` / `stages-spliced` / `stages-unspliced`。 |
 | `command` / `stage` / `phase` / `option` / `note` / `detail` | 按事件适用性可选。**note 按事件承载**：`interacted` = 用户交互反馈全文（现行 `--note`，v1 进 state、v2 只进日志）；`presented` = agent 执行摘要（`gate present --note`，§4.3.5）；`rollback` = reason。note 推荐两段式人可读格式——**做了什么（动作/变更清单）＋为什么/结论（理由与影响）**；自由文本，不承诺结构化（纯复盘用途）。 |
 
 **追加顺序规则（崩溃一致性）**：
@@ -204,10 +206,11 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 | `exec` | state、任务 config/prompt、output schema | — | — | — |
 | `validate` | state、任务 config、产物文件 | — | — | — |
 | `next` | state、任务 config（相位/门声明）、产物文件（E 区登记快照） | `currentStage`、`stages[].status/at`、`gate.decision/closedAt`、`artifacts`（相位推进时登记） | `decision`、`advanced`、`activated`、`artifacts-recorded` | — |
+| `stage splice` | state、草稿 Pack（`pack.json` / workflow / 任务 config） | `stages`（插入带 `injectedBy` 动态节点 + 改写下游锚点 `dependOn` 并备份 `origDependOn`）、`atomTasks`（补填新节点默认旋钮） | `stages-spliced` | — |
 | `gate present` | state、任务 config、present 钩子 | `gate.presentedAt`；隐式门物化（`gate` 整对象补全） | `presented`（可含 `--note` agent 执行摘要，§4.3.5） | — |
 | `gate auto` | state、任务 config、present 钩子、策略文件（`--policy` 或 `DDO_GATE_AUTO_POLICY`） | `gate.presentedAt`、`gate.lastInteractedAt`（in-phase 分支）；推进分支内部走 `next` 决议写入路径（§4.3.6） | `presented`(note 含 `auto:命中<规则id>`)、`interacted`(auto 应答文本)、`decision`/`advanced`/`activated`/`artifacts-recorded`（经 next 路径，command 标 `gate auto`） | — |
 | `gate interact` | state、任务 config、present 钩子 | `gate.lastInteractedAt`（v2；v1 写 `interactions[]` 追加） | `interacted`（含 note 全文） | — |
-| `rollback` | state、任务 config（output 声明）、`_del/` 扫描 | `stages[reset].status='pending'/at`、**删除** `gate`、**删除** `artifacts[reset]` 条目、`currentStage=[target:01]` | `rollback`（含 reason） | 产物移动至 `_del/rollback-<n>/`（次序：先归档文件再写 state） |
+| `rollback` | state、任务 config（output 声明）、`_del/` 扫描 | `stages[reset].status='pending'/at`、**删除** `gate`、**删除** `artifacts[reset]` 条目、命中 `injectedBy` 时卸载动态节点并还原 `origDependOn`、`currentStage=[target:01]` | `stages-unspliced`（有卸载时）、`rollback`（含 reason） | 产物移动至 `_del/rollback-<n>/`（次序：先卸载归档动态节点产物，再归档锚点产物，后写 state） |
 | `status` | state、任务 config | — | — | — |
 | `resume` | index、state | — | — | — |
 | `list tasks` | 任务目录（内置 + 用户本地 + Pack） | — | — | — |
@@ -218,7 +221,7 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 | `run finish` | state、runDir | `currentStage=[]`（仅非空时写） | `finished`（**先于 zip**：日志随 runDir 进归档） | ①zip 归档 ②history.append ③index.unregister ④可选 `--cleanup-worktree`（ephemeral：删 runDir 替代①②） |
 | `deps check` | 预设、任务 config、本地依赖探测 | — | — | — |
 | `pack list` | `~/.ddo/packs/` 与 `pack.json` | — | — | — |
-| `pack install` | 目标包目录与 `pack.json` | — | — | 在 `~/.ddo/packs/<name>` 创建软链或复制安装 |
+| `pack install` | 目标包目录与 `pack.json` | — | — | 在 `~/.ddo/packs/<name>` 创建软链或物理拷贝安装（源位于 `~/.ddo/tmp/` 内时强制 `dereference` 物理拷贝并返回 `forcedCopy: true`） |
 | `pack remove` | `~/.ddo/packs/` | — | — | 移除 `~/.ddo/packs/<name>` |
 | `doctor` | index、state、preferences、packs、本地环境 | — | — | — |
 | `gc` | index、state、history、`~/.ddo/tmp/` | — | — | 仅 `--apply` 时清理孤儿索引/临时目录/过期历史归档（不改活跃 state） |
@@ -269,6 +272,7 @@ state 顶层按职责分为六区。分区是**规范概念**（JSON 无物理�
 const WRITER_ALLOWLIST = {
   'run start':      ['*create*'],                                  // 全量创建（A/B/C/E 空骨架）
   'next':           ['currentStage', 'stages', 'artifacts'],
+  'stage splice':   ['stages', 'atomTasks'],                       // 动态 DAG 缝合 + 补填新节点默认旋钮
   'gate present':   ['stages.*.gate.presentedAt', 'stages.*.gate'],// 隐式门物化限 gate 整对象
   'gate auto':      ['stages.*.gate.presentedAt', 'stages.*.gate.lastInteractedAt', 'currentStage', 'stages', 'artifacts'],// present/interact 语义 + next 决议路径（§4.3.6）
   'gate interact':  ['stages.*.gate.lastInteractedAt'],
@@ -284,7 +288,7 @@ const WRITER_ALLOWLIST = {
 
 ### 4.5 禁止事项汇总（负面清单）
 
-- 任何命令不得写 A 区（标识）与 B 区（环境）——创建后冻结；唯一例外是创建动作本身。
+- 任何命令不得写 A 区（标识）与 B 区（环境）——创建后冻结；唯一例外是创建动作本身及 `stage splice` 为新缝合节点补填 `atomTasks` 默认值。
 - 任何命令不得从 `.usage.jsonl` 读取控制流依据（呈现有效性只看 state 标量，I-G1）。
 - 任何命令不得在 state 中新增 §3.6 清单之外的顶层键。
 - agent/宿主不得手工编辑 `.state.json`（SKILL.md 既有红线，纳入规范）；`--reason` 只进日志不进 state（现行 rollback 语义保持）。

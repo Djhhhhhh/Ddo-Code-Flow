@@ -107,6 +107,7 @@ test('WRITER_ALLOWLIST 快照断言（§4.4 表同源）+ strictViolations 行�
   assert.deepEqual(WRITER_ALLOWLIST, {
     'run start':      ['*create*'],
     'next':           ['currentStage', 'stages', 'artifacts'],
+    'stage splice':   ['stages', 'atomTasks'],
     'gate present':   ['stages.*.gate.presentedAt', 'stages.*.gate'],
     'gate auto':      ['stages.*.gate.presentedAt', 'stages.*.gate.lastInteractedAt', 'currentStage', 'stages', 'artifacts'],
     'gate interact':  ['stages.*.gate.lastInteractedAt'],

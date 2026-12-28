@@ -16,7 +16,7 @@ const { gitInfo, inferMainBranch } = require('../lib/git-info');
 const { createWorktree, assertCleanupSafe, cleanupWorktree } = require('../lib/worktree');
 const { readPreferences } = require('../lib/preferences');
 const {
-  ATOM_TASKS_DIR, WORKFLOWS_DIR, NAME_RE, UsageError, nowIso, stageIdOf, phaseOf,
+  ATOM_TASKS_DIR, WORKFLOWS_DIR, NAME_RE, UsageError, nowIso, stageIdOf, phaseOf, artifactPath,
 } = require('../lib/cli-helpers');
 
 /** 多仓库注册（--multi-repos）：校验全或无，组装 state.git 多仓库形态。 */
@@ -96,12 +96,13 @@ function runStart(f) {
   const startedAt = nowIso();
   const runId = registry.freshRunId();
 
+  const explicitOverlay = f['overlay-tasks-dir'] !== undefined ? path.resolve(f['overlay-tasks-dir']) : null;
   const atomTasks = {};
   const userPrefs = readPreferences();
   const prefTasks = (userPrefs && userPrefs.atomTasks) || {};
   for (const s of preset.stages) {
     try {
-      const cfg = sources.readTaskConfig(tasksDir, s.task);
+      const cfg = sources.readTaskConfig(tasksDir, s.task, explicitOverlay);
       for (const c of Array.isArray(cfg.configurable) ? cfg.configurable : []) {
         if (c && c.key && c.default !== undefined) {
           atomTasks[s.task] = { ...(atomTasks[s.task] || {}), [c.key]: c.default };
@@ -112,7 +113,7 @@ function runStart(f) {
       }
     } catch { /* expandStages 统一校验 */ }
   }
-  if (f.config !== undefined) applyConfigOverrides(f.config, preset, tasksDir, atomTasks);
+  if (f.config !== undefined) applyConfigOverrides(f.config, preset, tasksDir, atomTasks, explicitOverlay);
 
   let effectivePreset = preset;
   let prunedStages;
@@ -121,8 +122,8 @@ function runStart(f) {
     prunedStages = effectivePreset.prunedStages;
   }
 
-  const stages = expandStages(effectivePreset, tasksDir, startedAt);
-  const { currentStage, openedGates } = activateStarts(stages, tasksDir, startedAt);
+  const stages = expandStages(effectivePreset, tasksDir, startedAt, explicitOverlay);
+  const { currentStage, openedGates } = activateStarts(stages, tasksDir, startedAt, explicitOverlay);
 
   // 引擎原生 worktree 生命周期（--worktree single|release-dev|multi）
   const wtMode = f.worktree === undefined ? 'none' : f.worktree;
@@ -155,6 +156,8 @@ function runStart(f) {
   if (fs.existsSync(statePath)) throw new Error(`运行目录已存在: ${runDir}`);
   fs.mkdirSync(runDir, { recursive: true });
 
+  const overlayTasksDir = explicitOverlay || (preset.overlayTasksDir ? artifactPath(runDir, preset.overlayTasksDir) : null);
+
   const state = {
     runId,
     title: f.title,
@@ -167,6 +170,7 @@ function runStart(f) {
       projectRoot: project,
       runDir,
       tasksDir,
+      ...(overlayTasksDir ? { overlayTasksDir } : {}),
       ...(multiGit ? { projects: multiGit.repos.map((r) => r.worktreePath) } : {}),
     },
     currentStage,
@@ -183,6 +187,7 @@ function runStart(f) {
   return {
     runId, title: state.title, statePath, workflow: preset.name, currentStage, openedGates,
     atomTasks,
+    ...(overlayTasksDir ? { overlayTasksDir } : {}),
     ...(createdWt ? { worktree: createdWt } : {}),
     ...(prunedStages && prunedStages.length ? { prunedStages } : {}),
   };
@@ -275,7 +280,7 @@ const commands = [
   {
     name: 'run start',
     summary: '按预设装配启动 run：物化 .state.json + 注册 index；--worktree 原生建分支与隔离工作树；--ephemeral 临时模式材料落 ~/.ddo/tmp',
-    usage: 'run start --title <text> [--workflow basic] [--type feat] [--worktree none|single|release-dev|multi] [--branch <name>] [--base-branch <name>] [--worktree-dir <absDir>] [--dir-name <name>] [--ephemeral] [--project <path>] [--multi-repos <path[,path...]>] [--config <task>.<key>=<JSON>] [--workflows-dir <path>] [--tasks-dir <path>]',
+    usage: 'run start --title <text> [--workflow basic] [--type feat] [--worktree none|single|release-dev|multi] [--branch <name>] [--base-branch <name>] [--worktree-dir <absDir>] [--dir-name <name>] [--ephemeral] [--project <path>] [--multi-repos <path[,path...]>] [--config <task>.<key>=<JSON>] [--workflows-dir <path>] [--tasks-dir <path>] [--overlay-tasks-dir <path>]',
     options: [
       { flag: '--title', desc: 'run 标题（一句话描述，进 state 与 history）', required: true },
       { flag: '--workflow', desc: 'workflow 预设名（workflows/<name>.json，缺省 basic）' },
@@ -291,6 +296,7 @@ const commands = [
       { flag: '--multi-repos', desc: '多仓库主检出路径逗号分隔（首位=主仓库），与 --project <容器> 或 --worktree multi 同用' },
       { flag: '--workflows-dir', desc: '预设根目录（缺省仓库 workflows/；测试用）' },
       { flag: '--tasks-dir', desc: '原子任务根目录（缺省仓库 atom-tasks/；测试用）' },
+      { flag: '--overlay-tasks-dir', desc: '运行级加性任务目录（缺省按预设 overlayTasksDir 声明相对 runDir 预绑定）' },
     ],
     booleanFlags: ['ephemeral'],
     run: runStart,

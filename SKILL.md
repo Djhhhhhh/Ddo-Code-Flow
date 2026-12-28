@@ -98,7 +98,7 @@ CLI 提供当前任务指令、校验产物并管理状态；代理完成实际�
 
 仅在 guide 输出中选中相应能力时执行：
 
-- **内置工作流与核心任务**：仓库内置 4 条正交工作流（`basic` 研发主链、`general` 非代码通用链、`test` 独立分层测试链、`delivery` 独立 Git 交付快捷链）与 14 个核心 GA 原子任务（`requirement`、`spec`、`research`、`plan`、`coding`、`working`、`review`、`reporting`、`git-delivery`、`test-scope`、`test-design`、`test-unit`、`test-api`、`test-e2e`）；可选孵化包位于 `packs/`（如 `packs/tasking/`）按需通过 `pack install` 挂载。
+- **内置工作流与核心任务**：仓库内置 4 条正交工作流（`basic` 研发主链、`general` 非代码通用链、`test` 独立分层测试链、`delivery` 独立 Git 交付快捷链）与 14 个核心 GA 原子任务（`requirement`、`spec`、`research`、`plan`、`coding`、`working`、`review`、`reporting`、`git-delivery`、`test-scope`、`test-design`、`test-unit`、`test-api`、`test-e2e`）；可选孵化包位于 `packs/`（如 `packs/tasking/`、`packs/adopt/`）按需通过 `pack install` 挂载。
 - **worktree（引擎原生生命周期）**：直接使用 `run start --worktree <none|single|release-dev|multi>` 创建分支与隔离工作树（`release-dev` 附 `--base-branch <基线>`，`multi` 附 `--multi-repos "<主检出列表>"`，非 ASCII 标题附 `--branch <英文分支名>`），创建成功后引擎自动把生效 `projectRoot` 指向新工作树/容器；创建失败立即暂停报告，不产生半截 state。
 - **自定义工作流**：按 guide 指引执行 `list tasks`，与用户确定任务链；在系统临时
   目录写预设，通过 `--workflows-dir` 与 `--workflow` 启动；不得写入 skillRoot。
@@ -155,6 +155,7 @@ node "<skillRoot>/tools/cli.js" exec --state "<statePath>" --task <任务名> --
   子流程复用同一执行循环（以返回的子 statePath 驱动）。存在 active 子流程时，
   父流程的 `next` 与 `run finish` 被拦截；子流程完成后以 `subflow close` 收口。
   命令细节与三层深度上限见 `subflow --help` 与 `status`。
+- 接管类工作流需要把探测拆分出的草稿阶段直接缝合进主流程扁平推进时，通过受控命令 `stage splice` 写入（严禁手改 `.state.json`）；回滚命中注入锚点时引擎自动卸载动态阶段并归档产物。
 - `git-delivery` 承担单仓与多仓推送、按仓库模板创建 PR/MR 及收尾确认；严禁将 `.ddo/` 运行过程文件提交进业务仓库。
 
 ## 结束与异常

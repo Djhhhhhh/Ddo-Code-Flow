@@ -26,8 +26,8 @@ function successors(stages, id) {
  * 同意的 desc 按真实下一步现算（07 v1.3）：同阶段还有下一相位 →「进入 X（摘要）」；
  * 否则按 DAG →「收尾并点亮 后继」；无后继 →「收尾（run 将完成）」。
  */
-function standardOptions(stages, stageId, phase, tasksDir) {
-  const cfg = readTaskConfig(tasksDir, stageId);
+function standardOptions(stages, stageId, phase, tasksDir, overlayTasksDir) {
+  const cfg = readTaskConfig(tasksDir, stageId, overlayTasksDir);
   const phases = Array.isArray(cfg.phases) ? cfg.phases : [];
   const i = phases.findIndex((p) => String(p.id).padStart(2, '0') === phase);
   let approveDesc;
@@ -50,8 +50,8 @@ function standardOptions(stages, stageId, phase, tasksDir) {
  * 构建门实例（07 plan §3）：phase 为 human 相位时返回 { phase, openedAt, options }，否则 null。
  * options 来源：任务声明 gate.options 三元组逐字注册（action 白名单 fail fast）／未声明 → 标准二元兜底。
  */
-function buildGate(stages, stageId, phase, tasksDir, at) {
-  const cfg = readTaskConfig(tasksDir, stageId);
+function buildGate(stages, stageId, phase, tasksDir, at, overlayTasksDir) {
+  const cfg = readTaskConfig(tasksDir, stageId, overlayTasksDir);
   const phases = Array.isArray(cfg.phases) ? cfg.phases : [];
   const entry = phases.find((p) => String(p.id).padStart(2, '0') === phase);
   if (!entry || entry.type !== 'human') return null;
@@ -78,7 +78,7 @@ function buildGate(stages, stageId, phase, tasksDir, at) {
     }
     options = declared.map(({ name, desc, action }) => ({ name, desc, action }));
   } else {
-    options = standardOptions(stages, stageId, phase, tasksDir);
+    options = standardOptions(stages, stageId, phase, tasksDir, overlayTasksDir);
   }
   return { phase, openedAt: at, options };
 }

@@ -120,6 +120,19 @@ function assertState(state) {
     if (!STATUS_ENUM.has(st.status)) throw new Error(`stages[${id}].status invalid: ${st.status}`);
     if (!Array.isArray(st.dependOn)) throw new Error(`stages[${id}].dependOn must be an array`);
     if (typeof st.at !== 'string') throw new Error(`stages[${id}].at must be an ISO 8601 string`);
+    if (st.injectedBy !== undefined) {
+      if (typeof st.injectedBy !== 'string' || !st.injectedBy) {
+        throw new Error(`stages[${id}].injectedBy must be a non-empty string`);
+      }
+      if (!(st.injectedBy in state.stages) || st.injectedBy === id) {
+        throw new Error(`stages[${id}].injectedBy must reference another existing stage: ${st.injectedBy}`);
+      }
+    }
+    if (st.origDependOn !== undefined) {
+      if (!Array.isArray(st.origDependOn) || st.origDependOn.some((d) => typeof d !== 'string' || !d)) {
+        throw new Error(`stages[${id}].origDependOn must be an array of non-empty strings`);
+      }
+    }
     if (st.gate !== undefined) assertGate(id, st.gate);
   }
   if (state.dirs !== undefined) assertDirs(state.dirs, state.ephemeral === true);
@@ -256,6 +269,9 @@ function assertDirs(dirs, ephemeral = false) {
   }
   if (dirs.tasksDir !== undefined && (typeof dirs.tasksDir !== 'string' || !path.isAbsolute(dirs.tasksDir))) {
     throw new Error('state.dirs.tasksDir must be an absolute path'); // 12 D1：可选，出现即须绝对路径
+  }
+  if (dirs.overlayTasksDir !== undefined && (typeof dirs.overlayTasksDir !== 'string' || !path.isAbsolute(dirs.overlayTasksDir))) {
+    throw new Error('state.dirs.overlayTasksDir must be an absolute path');
   }
   if (dirs.projects !== undefined) {
     if (!Array.isArray(dirs.projects) || !dirs.projects.length) {

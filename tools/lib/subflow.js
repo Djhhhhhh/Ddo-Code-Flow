@@ -12,6 +12,7 @@ const { readState, writeState, assertState, withStateLock } = require('./state')
 const { expandStages, pruneStages, activateStarts, loadWorkflowMerged } = require('./workflow');
 const { applyConfigOverrides } = require('./assemble');
 const { readTaskConfig } = require('./sources');
+const { artifactPath } = require('./cli-helpers');
 const journal = require('./journal');
 
 const MAX_DEPTH = 3; // 总深度：父=1，子=2，孙=3（含顶层数法，spec 解释表）
@@ -118,6 +119,7 @@ function subflowStart({ parentStatePath, atStage, title, workflow = 'basic', con
     const { currentStage, openedGates } = activateStarts(stages, tasksDir, at);
 
     fs.mkdirSync(childRunDir, { recursive: true });
+    const childOverlay = preset.overlayTasksDir ? artifactPath(childRunDir, preset.overlayTasksDir) : null;
     const child = {
       runId: `${parent.runId}-${id}`,
       title,
@@ -129,6 +131,7 @@ function subflowStart({ parentStatePath, atStage, title, workflow = 'basic', con
         projectRoot: parent.dirs.projectRoot,
         runDir: childRunDir,
         tasksDir,
+        ...(childOverlay ? { overlayTasksDir: childOverlay } : {}),
       },
       currentStage,
       stages,

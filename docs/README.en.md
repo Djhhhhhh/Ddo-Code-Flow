@@ -65,7 +65,7 @@ Four **built-in workflows** (assembled from **14 core atom tasks**, with `when`-
 - **`test`** (layered testing chain): `test-scope → test-design → [unit / api / e2e in parallel] → reporting` (standalone or nested under `coding` via subflow)
 - **`delivery`** (Git delivery shortcut): `git-delivery` (push, PR/MR honoring repo templates, and optional worktree cleanup)
 
-**Extensibility**: keep `skillRoot` read-only — mount incubating or domain packs via `pack install` (e.g. `packs/tasking/` for vertical-slice task decomposition, `packs/media/` for multi-platform content production), add personal presets/tasks under `~/.ddo/{workflows,atom-tasks}` (fail-fast on name collision), and store startup defaults in `~/.ddo/preferences.json`.
+**Extensibility**: keep `skillRoot` read-only — mount incubating or domain packs via `pack install` (e.g. `packs/tasking/` for vertical-slice task decomposition, `packs/adopt/` for external project/Skill quick adoption, `packs/media/` for multi-platform content production), add personal presets/tasks under `~/.ddo/{workflows,atom-tasks}` (fail-fast on name collision), and store startup defaults in `~/.ddo/preferences.json`.
 
 ## Architecture
 
@@ -80,15 +80,16 @@ Three boundaries: **Definition & Extension layer** (`SKILL.md` / modular CLI / 4
 Day-to-day execution is driven by [SKILL.md](../SKILL.md); use the quick reference below for debugging and maintenance (run `node "<skillRoot>/tools/cli.js" --help` for full flags).
 
 <details>
-<summary>Expand full CLI command table (22 commands)</summary>
+<summary>Expand full CLI command table (23 commands)</summary>
 
 | Command | Purpose |
 |---|---|
 | `guide` | Running-run list, full startup questions, options, and parameter mapping |
-| `run start` | Creates state from a preset and registers the run; supports native `--worktree` and `--ephemeral` storage |
+| `run start` | Creates state from a preset and registers the run; supports native `--worktree`, `--ephemeral`, and `--overlay-tasks-dir` |
 | `exec` | Returns the assembled instruction for the current phase (plain text, progressive) |
 | `validate` | Runs hard contract checks and non-blocking heuristic hints on declared outputs |
 | `next` | Advances all current positions and activates DAG successors |
+| `stage splice` | Dynamically splices draft Pack workflow stages between main-flow anchors (auto-unsplices on anchor rollback) |
 | `subflow start` / `subflow close` | Creates / closes nested subflows (up to 3 levels deep) |
 | `gate present` / `gate interact` / `gate auto` | Presents review options / records in-phase interactions / policy-driven automatic gate resolution |
 | `rollback` | Resets a stage and archives invalidated outputs into `_del/rollback-<n>/` |

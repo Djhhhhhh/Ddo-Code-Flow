@@ -158,8 +158,17 @@ function hasTask(dir, task) {
   }
 }
 
-/** 任务源清单：explicit（非内置）密闭单源；内置缺省 = builtin + user + 已启用 packs。 */
-function taskSources(primary) {
+function canonicalDir(dir) {
+  const abs = path.resolve(dir);
+  try {
+    return typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native(abs) : fs.realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
+/** 任务源清单：explicit（非内置）密闭单源；内置缺省 = builtin + user + 已启用 packs + 可选运行级 overlay。 */
+function taskSources(primary, overlayTasksDir) {
   const primaryDir = primary ? path.resolve(primary) : BUILTIN_TASKS_DIR;
   if (primaryDir !== BUILTIN_TASKS_DIR) {
     return [{ kind: 'explicit', dir: primaryDir }];
@@ -174,15 +183,25 @@ function taskSources(primary) {
       list.push({ kind: `pack:${p.name}`, pack: p.name, dir: p.tasksDir });
     }
   }
+  if (typeof overlayTasksDir === 'string' && overlayTasksDir.trim()) {
+    const resolvedOverlay = path.resolve(overlayTasksDir);
+    if (fs.existsSync(resolvedOverlay) && fs.statSync(resolvedOverlay).isDirectory()) {
+      const overlayCanon = canonicalDir(resolvedOverlay);
+      const dup = list.some((src) => fs.existsSync(src.dir) && canonicalDir(src.dir) === overlayCanon);
+      if (!dup) {
+        list.push({ kind: 'overlay', dir: resolvedOverlay });
+      }
+    }
+  }
   return list;
 }
 
 /**
  * 任务名称级解析：primary 非内置 → 单源密闭通道；
- * primary 为内置缺省 → 遍历 builtin + user + packs，任意多源同名冲突 fail-fast。
+ * primary 为内置缺省 → 遍历 builtin + user + packs (+ overlay)，任意多源同名冲突 fail-fast。
  */
-function findTaskDir(primary, task) {
-  const srcList = taskSources(primary);
+function findTaskDir(primary, task, overlayTasksDir) {
+  const srcList = taskSources(primary, overlayTasksDir);
   const hits = [];
   for (const src of srcList) {
     if (hasTask(src.dir, task)) {
@@ -197,10 +216,10 @@ function findTaskDir(primary, task) {
 }
 
 /** 读取任务 config.json（经 findTaskDir 解析）。任务不可解析 → 抛「原子任务不存在」。 */
-function readTaskConfig(primary, task) {
-  const dir = findTaskDir(primary, task);
+function readTaskConfig(primary, task, overlayTasksDir) {
+  const dir = findTaskDir(primary, task, overlayTasksDir);
   if (!dir) {
-    const srcList = taskSources(primary);
+    const srcList = taskSources(primary, overlayTasksDir);
     const searched = srcList.map((s) => s.dir).join(' 与 ');
     throw new Error(`原子任务不存在: ${task}（查找: ${searched}）`);
   }

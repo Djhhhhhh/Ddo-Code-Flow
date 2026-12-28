@@ -1,0 +1,66 @@
+{
+  "name": "adopt-analyze",
+  "version": "1.0.0",
+  "category": "optional",
+  "desc": "只读探测外部项目/Skill/SOP 并生成纯净草稿 Pack，经人工确认后通过 stage splice 缝合进主流程",
+  "positioning": "负责以 100% 只读方式探测外部接管目标，在 <runDir>/draft-pack/ 生成可复用的草稿工作流与自定义原子任务，并在人工确认通过后通过 stage splice 缝合进主流程；不修改外部目标或 skillRoot，不直接执行业务实践步骤，不在 draft-pack 内写入 .venv/node_modules 等运行依赖",
+  "validator": "validate.js",
+  "configurable": [
+    {
+      "key": "targetType",
+      "desc": "外部接管目标形态（skill / project / sop）",
+      "default": "skill"
+    }
+  ],
+  "phases": [
+    {
+      "id": "01",
+      "summary": "只读探测外部目标并产出 adopt-analysis.md 与 <runDir>/draft-pack/",
+      "type": "action",
+      "output": {
+        "files": ["adopt-analysis.md"],
+        "dirs": ["draft-pack"]
+      }
+    },
+    {
+      "id": "02",
+      "summary": "人工确认拆分清单并在同意后执行 stage splice 缝合主流程",
+      "type": "human",
+      "output": {
+        "updates": ["adopt-analysis.md"]
+      },
+      "gate": {
+        "options": [
+          {
+            "name": "同意",
+            "desc": "确认拆分方案无误：先调用 stage splice 缝合主流程，再推进激活首个实践阶段",
+            "action": "next --decision 同意"
+          },
+          {
+            "name": "调整拆分",
+            "desc": "按用户反馈修订 adopt-analysis.md 与 <runDir>/draft-pack/ 后重新校验并送审",
+            "action": "in-phase"
+          },
+          {
+            "name": "提问",
+            "desc": "只读答疑，不修改草稿包与确认状态",
+            "action": "in-phase"
+          },
+          {
+            "name": "驳回",
+            "desc": "回滚 adopt-analyze 阶段重新探测与拆分",
+            "action": "rollback --stage adopt-analyze"
+          }
+        ]
+      }
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "被接管的外部项目/外部 Skill 与 skillRoot 必须保持 100% 只读，禁止写入或修改其文件",
+      "临时运行依赖（Python .venv / node_modules / 缓存）必须隔离在 <runDir>/sandbox/，严禁放入 <runDir>/draft-pack/",
+      "草稿工作流可直接复用内置核心原子任务（如 reporting、review），自定义草稿任务名不得与内置/用户/已安装 Pack 重名"
+    ]
+  }
+}

@@ -45,7 +45,9 @@ function executeValidate(f) {
   for (const d of dirs) {
     const abs = artifactPath(runDir, d);
     const okDir = fs.existsSync(abs) && fs.statSync(abs).isDirectory()
-      && fs.readdirSync(abs).some((n) => fs.statSync(path.join(abs, n)).isFile());
+      && fs.readdirSync(abs).some((n) => {
+        try { return fs.statSync(path.join(abs, n)).isFile(); } catch { return false; }
+      });
     if (!okDir) missing.push(abs);
   }
 

@@ -9,10 +9,11 @@ const { withLock } = require('./fsutil');
 
 const JOURNAL_FILE = '.usage.jsonl';
 
-/** 11 种事件枚举（STATE-SPEC §3.7）：出现未知事件名 = 编程错误，硬失败。 */
+/** 13 种事件枚举（STATE-SPEC §3.7）：出现未知事件名 = 编程错误，硬失败。 */
 const EVENTS = new Set([
   'run-started', 'presented', 'interacted', 'decision', 'advanced', 'activated',
   'rollback', 'subflow-started', 'subflow-closed', 'artifacts-recorded', 'finished',
+  'stages-spliced', 'stages-unspliced',
 ]);
 
 function journalPath(runDir) {

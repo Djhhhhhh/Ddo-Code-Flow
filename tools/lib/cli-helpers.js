@@ -66,15 +66,45 @@ function nextDelDir(runDir) {
   return path.join(del, `rollback-${max + 1}`);
 }
 
+/** 将单个文件或目录防碰撞归档至 delDir：先用 basename，碰撞则按 stageId/relPath 或递增后缀确保唯一，绝不覆盖。 */
+function moveToDel(src, relPath, delDir, stageId = '') {
+  if (!fs.existsSync(src)) return false;
+  fs.mkdirSync(delDir, { recursive: true });
+  const normRel = String(relPath).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const base = path.basename(normRel);
+  const candidates = [path.join(delDir, base)];
+  if (normRel !== base) candidates.push(path.join(delDir, normRel));
+  if (stageId) candidates.push(path.join(delDir, stageId, normRel));
+  let dest = candidates.find((c) => !fs.existsSync(c));
+  if (!dest) {
+    const ext = path.extname(base);
+    const stem = ext ? base.slice(0, -ext.length) : base;
+    for (let i = 2; ; i++) {
+      const alt = path.join(delDir, `${stem}-${i}${ext}`);
+      if (!fs.existsSync(alt)) { dest = alt; break; }
+    }
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.renameSync(src, dest);
+  return true;
+}
+
 /** 任务目录三级取值：--tasks-dir flag > state.dirs.tasksDir > skillRoot 缺省。 */
 function tasksDirFor(f, state) {
-  if (f['tasks-dir']) return path.resolve(f['tasks-dir']);
-  return (state.dirs && state.dirs.tasksDir) || ATOM_TASKS_DIR;
+  if (f && f['tasks-dir']) return path.resolve(f['tasks-dir']);
+  return (state && state.dirs && state.dirs.tasksDir) || ATOM_TASKS_DIR;
+}
+
+/** 运行级 overlay 任务目录：显式传非内置 --tasks-dir 时保持密闭单源通道返回 null；否则取 state.dirs.overlayTasksDir。 */
+function overlayTasksDirFor(f, state) {
+  const primary = tasksDirFor(f, state);
+  if (path.resolve(primary) !== sources.BUILTIN_TASKS_DIR) return null;
+  return (state && state.dirs && state.dirs.overlayTasksDir) || null;
 }
 
 /** 阶段的 output 声明文件全集（去重）：相位级 + 顶层。 */
-function outputDecls(tasksDir, stageId) {
-  const cfg = sources.readTaskConfig(tasksDir, stageId);
+function outputDecls(tasksDir, stageId, overlayTasksDir) {
+  const cfg = sources.readTaskConfig(tasksDir, stageId, overlayTasksDir);
   const decls = [];
   for (const ph of Array.isArray(cfg.phases) ? cfg.phases : []) {
     if (ph.output !== undefined) decls.push(ph.output);
@@ -83,18 +113,18 @@ function outputDecls(tasksDir, stageId) {
   return decls;
 }
 
-function stageOutputFiles(tasksDir, stageId) {
-  return [...new Set(outputDecls(tasksDir, stageId).flatMap((d) => (
+function stageOutputFiles(tasksDir, stageId, overlayTasksDir) {
+  return [...new Set(outputDecls(tasksDir, stageId, overlayTasksDir).flatMap((d) => (
     typeof d === 'string' ? [d] : (d && d.updates) || (d && d.files) || []
   )))];
 }
 
-function stageOutputDirs(tasksDir, stageId) {
-  return [...new Set(outputDecls(tasksDir, stageId).flatMap((d) => (d && Array.isArray(d.dirs) ? d.dirs : [])))];
+function stageOutputDirs(tasksDir, stageId, overlayTasksDir) {
+  return [...new Set(outputDecls(tasksDir, stageId, overlayTasksDir).flatMap((d) => (d && Array.isArray(d.dirs) ? d.dirs : [])))];
 }
 
-function phaseOutputDecl(tasksDir, stageId, phase) {
-  const cfg = sources.readTaskConfig(tasksDir, stageId);
+function phaseOutputDecl(tasksDir, stageId, phase, overlayTasksDir) {
+  const cfg = sources.readTaskConfig(tasksDir, stageId, overlayTasksDir);
   if (Array.isArray(cfg.phases)) {
     const entry = cfg.phases.find((p) => String(p.id).padStart(2, '0') === phase);
     return (entry && entry.output) || null;
@@ -118,7 +148,9 @@ function snapshotArtifacts(runDir, decl) {
   for (const d of dirs) {
     const dirAbs = artifactPath(runDir, d);
     if (!fs.existsSync(dirAbs) || !fs.statSync(dirAbs).isDirectory()) { missing.push(`${d}/`); continue; }
-    const names = fs.readdirSync(dirAbs).filter((n) => fs.statSync(path.join(dirAbs, n)).isFile());
+    const names = fs.readdirSync(dirAbs).filter((n) => {
+      try { return fs.statSync(path.join(dirAbs, n)).isFile(); } catch { return false; }
+    });
     if (!names.length) { missing.push(`${d}/（空目录）`); continue; }
     for (const n of names.sort()) push(`${d}/${n}`);
   }
@@ -189,10 +221,11 @@ function phaseContext(f, state, verb) {
     if (phase !== cur) throw new Error(`执行位置不符：当前位置 ${taskName}:${cur}，不能${verb} ${taskName}:${phase}`);
   }
   const primary = tasksDirFor(f, state);
-  const taskDir = sources.findTaskDir(primary, taskName);
+  const overlayTasksDir = overlayTasksDirFor(f, state);
+  const taskDir = sources.findTaskDir(primary, taskName, overlayTasksDir);
   if (!taskDir) {
-    const extra = path.resolve(primary) === sources.BUILTIN_TASKS_DIR ? ` 与 ${sources.userTasksDir()}` : '';
-    throw new Error(`原子任务不存在或结构不完整: ${taskName}（查找: ${primary}${extra}；可用任务见 list tasks）`);
+    const searched = sources.taskSources(primary, overlayTasksDir).map((s) => s.dir).join(' 与 ');
+    throw new Error(`原子任务不存在或结构不完整: ${taskName}（查找: ${searched}；可用任务见 list tasks）`);
   }
   if (!fs.existsSync(path.join(taskDir, 'prompt.md')) || !fs.existsSync(path.join(taskDir, 'config.json'))) {
     throw new Error(`原子任务不存在或结构不完整: ${taskDir}（需含 prompt.md + config.json；可用任务见 list tasks）`);
@@ -211,7 +244,9 @@ module.exports = {
   currentPosition,
   artifactPath,
   nextDelDir,
+  moveToDel,
   tasksDirFor,
+  overlayTasksDirFor,
   outputDecls,
   stageOutputFiles,
   stageOutputDirs,

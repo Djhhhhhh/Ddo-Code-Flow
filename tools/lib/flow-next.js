@@ -8,7 +8,7 @@ const { activeSubflows } = require('./subflow');
 const { openGates, renderGateOptions, isPresentationValid } = require('./gate');
 const journal = require('./journal');
 const {
-  UsageError, nowIso, stageIdOf, phaseOf, tasksDirFor, phaseOutputDecl, snapshotArtifacts,
+  UsageError, nowIso, stageIdOf, phaseOf, tasksDirFor, overlayTasksDirFor, phaseOutputDecl, snapshotArtifacts,
 } = require('./cli-helpers');
 
 function executeNext(f, meta) {
@@ -18,6 +18,7 @@ function executeNext(f, meta) {
     assertState(state);
     if (!state.currentStage.length) throw new Error('无待推进阶段（run 已结束或未启动）');
     const tasksDir = tasksDirFor(f, state);
+    const overlayTasksDir = overlayTasksDirFor(f, state);
     const now = nowIso();
 
     const activeSf = activeSubflows(state);
@@ -32,7 +33,7 @@ function executeNext(f, meta) {
       return { blocked: 'subflow-active', subflows: activeSf };
     }
 
-    const gates = openGates(state, statePath, tasksDir);
+    const gates = openGates(state, statePath, tasksDir, overlayTasksDir);
     const gateJson = () => gates.map(({ stage, phase, options }) => ({ stage, phase, options }));
     const decision = f.decision;
     if (gates.length) {
@@ -78,9 +79,9 @@ function executeNext(f, meta) {
     for (const entry of state.currentStage) {
       const stageId = stageIdOf(entry);
       const phase = phaseOf(entry);
-      const decl = phaseOutputDecl(tasksDir, stageId, phase);
+      const decl = phaseOutputDecl(tasksDir, stageId, phase, overlayTasksDir);
       if (!decl) continue;
-      const isHuman = phaseType(tasksDir, stageId, phase) === 'human';
+      const isHuman = phaseType(tasksDir, stageId, phase, overlayTasksDir) === 'human';
       const updatesDecl = decl && typeof decl === 'object' && Array.isArray(decl.updates);
       if (isHuman && (!updatesDecl || decision === undefined)) continue;
       const { files: regFiles, missing } = snapshotArtifacts(runDir, decl);
@@ -96,9 +97,9 @@ function executeNext(f, meta) {
         state.stages[stageId].gate = { ...state.stages[stageId].gate, decision, closedAt: now };
         closedGates.push({ stage: stageId, decision });
       }
-      const np = nextPhase(tasksDir, stageId, phase);
+      const np = nextPhase(tasksDir, stageId, phase, overlayTasksDir);
       if (np) {
-        state.stages[stageId] = { ...state.stages[stageId], status: statusForPhase(phaseType(tasksDir, stageId, np)), at: now };
+        state.stages[stageId] = { ...state.stages[stageId], status: statusForPhase(phaseType(tasksDir, stageId, np, overlayTasksDir)), at: now };
         nextEntries.push(`${stageId}:${np}`);
         advanced.push({ stage: stageId, from: entry, to: `${stageId}:${np}` });
       } else {
@@ -110,13 +111,13 @@ function executeNext(f, meta) {
     const activated = [];
     const openedGates = [];
     for (const id of readyStages(state.stages)) {
-      state.stages[id] = { ...state.stages[id], status: statusForPhase(phaseType(tasksDir, id, '01')), at: now };
+      state.stages[id] = { ...state.stages[id], status: statusForPhase(phaseType(tasksDir, id, '01', overlayTasksDir)), at: now };
       nextEntries.push(`${id}:01`);
       activated.push(id);
     }
     const tryOpen = (stageId, phase) => {
-      if (phaseType(tasksDir, stageId, phase) !== 'human') return;
-      const gate = buildGate(state.stages, stageId, phase, tasksDir, now);
+      if (phaseType(tasksDir, stageId, phase, overlayTasksDir) !== 'human') return;
+      const gate = buildGate(state.stages, stageId, phase, tasksDir, now, overlayTasksDir);
       if (gate) {
         state.stages[stageId] = { ...state.stages[stageId], gate };
         openedGates.push({ stage: stageId, phase, options: gate.options });

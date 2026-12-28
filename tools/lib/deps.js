@@ -12,8 +12,8 @@ const TIMEOUT_MS = 60000;
 const NODE_SCRIPT_EXTS = new Set(['.js', '.cjs', '.mjs']);
 
 /** 读单任务依赖声明；任务不存在返回 null（由调用方决定报错），无声明返回 []。 */
-function readDependencies(tasksDir, taskName) {
-  const taskDir = findTaskDir(tasksDir, taskName); // 经 sources 合并解析（run 20261125-221045-c6ec）
+function readDependencies(tasksDir, taskName, overlayTasksDir) {
+  const taskDir = findTaskDir(tasksDir, taskName, overlayTasksDir); // 经 sources 合并解析（run 20261125-221045-c6ec）
   if (!taskDir) return null;
   const cfg = JSON.parse(fs.readFileSync(path.join(taskDir, 'config.json'), 'utf8'));
   return Array.isArray(cfg.dependencies) ? cfg.dependencies : [];
@@ -25,9 +25,9 @@ function readDependencies(tasksDir, taskName) {
  * - .sh：在非 Windows 使用 bash，在 Windows 仅当可用时尝试，缺失 bash 返回清晰跨平台提示；
  * 以任务目录为 cwd，exit 0 → supported:true；缺失/超时/非零退出均记 supported:false 并带 detail（截断 200 字）。
  */
-function checkDependencies(tasksDir, taskName, deps) {
+function checkDependencies(tasksDir, taskName, deps, overlayTasksDir) {
   return deps.map((d) => {
-    const taskDir = findTaskDir(tasksDir, taskName) || path.join(tasksDir, taskName);
+    const taskDir = findTaskDir(tasksDir, taskName, overlayTasksDir) || path.join(tasksDir, taskName);
     const script = path.join(taskDir, d.check || '');
     let supported = false;
     let detail = '';

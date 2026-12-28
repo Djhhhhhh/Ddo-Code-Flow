@@ -5,70 +5,14 @@
 
 const fs = require('fs');
 const path = require('path');
-const { validate } = require('./jsonschema');
 const { findTaskDir, readTaskConfig, resolveWorkflowFile } = require('./sources');
+const { NAME_RE, safeOutputFiles, validateTaskConfig, assertAcyclic } = require('./workflow-validate');
 const { DECISION_RE, isAdvancing, standardOptions, buildGate } = require('./workflow-gate');
+const { spliceStages, unspliceStages } = require('./workflow-splice');
 
-const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // 旋钮引用（DEC-B）：`<task>.<key>`，task 段允许点号（NAME_RE 同源），key 段不允许——
 // 解析按「最后一个点」切分（任务名本身含点时唯一确定性切法）
 const CONFIG_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z][A-Za-z0-9_-]*$/;
-
-/**
- * 任务 config 结构校验（07 v1.4）：`atom-tasks/_schema/task-config.schema.json` 驱动。
- * 增量兼容：additionalProperties 放行（新字段不炸旧内核），已知字段严格。
- * 语义级约束（action 与 name 一致性）由 buildGate 在门注册时校验。
- */
-function validateTaskConfig(cfg, taskName) {
-  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'atom-tasks', '_schema', 'task-config.schema.json'), 'utf8'));
-  const { valid, errors } = validate(schema, cfg);
-  if (!valid) throw new Error(`任务 ${taskName} 的 config.json 不符合标准格式: ${errors.join('；')}`);
-  if (cfg.name !== taskName) throw new Error(`任务 ${taskName} 的 config.name 不一致: ${cfg.name}`);
-  if (cfg.output !== undefined) safeOutputFiles(cfg.output, `任务 ${taskName}`);
-  for (const ph of Array.isArray(cfg.phases) ? cfg.phases : []) {
-    if (ph.output !== undefined) safeOutputFiles(ph.output, `任务 ${taskName} 相位 ${ph.id}`);
-  }
-  return true;
-}
-
-/** output 声明防逃逸（11 §4 / STATE-SPEC §4.3.2 第三形态）：文件与目录均须为
- *  runDir 内相对路径，禁绝对路径与 .. 段。三形态：string / {updates} / {files,dirs}。 */
-function safeOutputFiles(decl, where) {
-  const files = typeof decl === 'string'
-    ? [decl]
-    : decl && Array.isArray(decl.updates) ? decl.updates
-      : decl && Array.isArray(decl.files) ? [...decl.files, ...((Array.isArray(decl.dirs) && decl.dirs) || [])]
-        : [];
-  for (const f of files) {
-    if (
-      typeof f !== 'string' || !f ||
-      path.isAbsolute(f) || f.split('/').includes('..') || f.split(path.sep).includes('..')
-    ) {
-      throw new Error(`${where} 的 output 声明非法: ${JSON.stringify(f)}（须为 runDir 内相对路径，禁绝对路径与 ..）`);
-    }
-  }
-  if (decl && typeof decl === 'object' && Array.isArray(decl.files) && !decl.files.length) {
-    throw new Error(`${where} 的 output 声明非法: files 须为非空数组（第三形态 files 必填）`);
-  }
-}
-
-/** DAG 无环校验（Kahn）：loadWorkflow 与 pruneStages 共用（测试工作流 DEC-B：裁剪后复检）。 */
-function assertAcyclic(stages, where) {
-  const indeg = new Map(stages.map((s) => [s.task, 0]));
-  for (const s of stages) indeg.set(s.task, s.dependOn.length);
-  const queue = [...indeg.entries()].filter(([, n]) => n === 0).map(([t]) => t);
-  let popped = 0;
-  while (queue.length) {
-    const t = queue.shift();
-    popped++;
-    for (const s of stages) {
-      if (!s.dependOn.includes(t)) continue;
-      indeg.set(s.task, indeg.get(s.task) - 1);
-      if (indeg.get(s.task) === 0) queue.push(s.task);
-    }
-  }
-  if (popped !== stages.length) throw new Error(`${where} 的 DAG 存在环`);
-}
 
 /** when 条件声明校验（DEC-B）：{config, includes}；config 引用的 stage 须在预设内。 */
 function validateWhen(when, stageNames, where) {
@@ -155,6 +99,16 @@ function loadWorkflow(workflowsDir, name) {
     }
   }
   if (preset.startup !== undefined) validateStartup(preset.startup, seen, `预设 ${name} 的 startup`);
+  if (preset.overlayTasksDir !== undefined) {
+    const rel = preset.overlayTasksDir;
+    if (
+      typeof rel !== 'string' || !rel ||
+      path.isAbsolute(rel) || path.win32.isAbsolute(rel) ||
+      rel.replace(/\\/g, '/').split('/').includes('..')
+    ) {
+      throw new Error(`预设 ${name} 的 overlayTasksDir 非法: ${JSON.stringify(rel)}（须为 runDir 内相对路径，禁绝对路径与 ..）`);
+    }
+  }
 
   assertAcyclic(preset.stages, `预设 ${name}`);
 
@@ -220,12 +174,12 @@ function pruneStages(preset, atomTasks) {
  * 物化 stages（02 §5.4）：预设逐项展开为 pending 条目；任务存在性在此核验。
  * 返回后由调用方按相位类型点亮起点（run start）。
  */
-function expandStages(preset, tasksDir, at) {
+function expandStages(preset, tasksDir, at, overlayTasksDir) {
   const stages = {};
   for (const s of preset.stages) {
     // 任务解析经 sources 合并层（run 20261125-221045-c6ec DEC-1）：primary→user fallback，同名冲突拦截
-    const taskDir = findTaskDir(tasksDir, s.task);
-    if (!taskDir) readTaskConfig(tasksDir, s.task); // null → 抛统一「原子任务不存在」（含查找范围）
+    const taskDir = findTaskDir(tasksDir, s.task, overlayTasksDir);
+    if (!taskDir) readTaskConfig(tasksDir, s.task, overlayTasksDir); // null → 抛统一「原子任务不存在」（含查找范围）
     if (!fs.existsSync(path.join(taskDir, 'prompt.md')) || !fs.existsSync(path.join(taskDir, 'config.json'))) {
       throw new Error(`原子任务不存在或结构不完整: ${taskDir}（需含 prompt.md + config.json）`);
     }
@@ -236,16 +190,16 @@ function expandStages(preset, tasksDir, at) {
 }
 
 /** 相位类型（D4：推进依据全在任务 config；未声明 phases = 单相位 01 且视为 action）。 */
-function phaseType(tasksDir, taskName, phase) {
-  const cfg = readTaskConfig(tasksDir, taskName);
+function phaseType(tasksDir, taskName, phase, overlayTasksDir) {
+  const cfg = readTaskConfig(tasksDir, taskName, overlayTasksDir);
   const phases = Array.isArray(cfg.phases) ? cfg.phases : [];
   const entry = phases.find((p) => String(p.id).padStart(2, '0') === phase);
   return entry && entry.type === 'human' ? 'human' : 'action';
 }
 
 /** 下一相位：无声明 = ['01']；返回 null 表示相位耗尽（阶段收尾）。 */
-function nextPhase(tasksDir, taskName, phase) {
-  const cfg = readTaskConfig(tasksDir, taskName);
+function nextPhase(tasksDir, taskName, phase, overlayTasksDir) {
+  const cfg = readTaskConfig(tasksDir, taskName, overlayTasksDir);
   const ids = (Array.isArray(cfg.phases) ? cfg.phases : [{ id: '01' }]).map((p) => String(p.id).padStart(2, '0'));
   const i = ids.indexOf(phase);
   if (i === -1) throw new Error(`相位 ${phase} 未在任务 ${taskName} 声明（已声明: ${ids.join(', ')}）`);
@@ -267,13 +221,13 @@ const statusForPhase = (type) => (type === 'human' ? 'waiting-human' : 'running'
  * dependOn 为空的阶段全部激活，status 按各自首相位类型；首相位 human → 开门。
  * 就地更新 stages，返回 { currentStage, openedGates }。
  */
-function activateStarts(stages, tasksDir, at) {
+function activateStarts(stages, tasksDir, at, overlayTasksDir) {
   const openedGates = [];
   const currentStage = Object.keys(stages)
     .filter((id) => !(stages[id].dependOn || []).length)
     .map((id) => {
-      stages[id] = { ...stages[id], status: statusForPhase(phaseType(tasksDir, id, '01')) };
-      const gate = buildGate(stages, id, '01', tasksDir, at);
+      stages[id] = { ...stages[id], status: statusForPhase(phaseType(tasksDir, id, '01', overlayTasksDir)) };
+      const gate = buildGate(stages, id, '01', tasksDir, at, overlayTasksDir);
       if (gate) {
         stages[id] = { ...stages[id], gate };
         openedGates.push({ stage: id, phase: '01', options: gate.options });
@@ -284,6 +238,8 @@ function activateStarts(stages, tasksDir, at) {
 }
 
 module.exports = {
-  loadWorkflow, loadWorkflowMerged, expandStages, validateTaskConfig, phaseType, nextPhase, readyStages, statusForPhase,
+  loadWorkflow, loadWorkflowMerged, expandStages, validateTaskConfig, safeOutputFiles, assertAcyclic,
+  phaseType, nextPhase, readyStages, statusForPhase,
   standardOptions, buildGate, isAdvancing, DECISION_RE, pruneStages, activateStarts,
+  spliceStages, unspliceStages,
 };

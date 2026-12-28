@@ -9,8 +9,8 @@ const { phaseType, buildGate, DECISION_RE } = require('./workflow');
 const { findTaskDir, readTaskConfig } = require('./sources');
 
 /** per-task 钩子装载（容错策略同 assemble.js：仅吞「文件自身不存在」）。 */
-function loadPresentHook(tasksDir, taskName) {
-  const taskDir = findTaskDir(tasksDir, taskName); // 经 sources 合并解析（run 20261125-221045-c6ec）
+function loadPresentHook(tasksDir, taskName, overlayTasksDir) {
+  const taskDir = findTaskDir(tasksDir, taskName, overlayTasksDir); // 经 sources 合并解析（run 20261125-221045-c6ec）
   if (!taskDir) return undefined;
   const hookFile = path.join(taskDir, `${taskName}.js`);
   let mod;
@@ -52,20 +52,20 @@ function dynamicOptions(hook, ctx, staticOptions, stageId, phase) {
  * [{ stage, phase, options: [静态∪动态], gate: 门实例或 null（隐式门） }]。
  * 隐式门（无 gate 对象）的静态选项按相位声明现算——物化写回由 gate present 负责。
  */
-function openGates(state, statePath, tasksDir) {
+function openGates(state, statePath, tasksDir, overlayTasksDir) {
   const stageIdOf = (e) => String(e).split(':')[0];
   const phaseOf = (e) => String(e).split(':')[1] || '01';
   const result = [];
   for (const entry of state.currentStage) {
     const stageId = stageIdOf(entry);
     const phase = phaseOf(entry);
-    if (phaseType(tasksDir, stageId, phase) !== 'human') continue;
+    if (phaseType(tasksDir, stageId, phase, overlayTasksDir) !== 'human') continue;
     const gate = state.stages[stageId] && state.stages[stageId].gate;
     if (gate && gate.decision) continue; // 已决议 = 门已关
     const anchor = (gate && gate.openedAt) || state.stages[stageId].at;
-    const staticOptions = (gate && gate.options) || (buildGate(state.stages, stageId, phase, tasksDir, anchor) || { options: [] }).options;
-    const hook = loadPresentHook(tasksDir, stageId);
-    const cfg = readTaskConfig(tasksDir, stageId); // 经 sources 合并解析（run 20261125-221045-c6ec）
+    const staticOptions = (gate && gate.options) || (buildGate(state.stages, stageId, phase, tasksDir, anchor, overlayTasksDir) || { options: [] }).options;
+    const hook = loadPresentHook(tasksDir, stageId, overlayTasksDir);
+    const cfg = readTaskConfig(tasksDir, stageId, overlayTasksDir); // 经 sources 合并解析（run 20261125-221045-c6ec）
     const dyn = hook
       ? dynamicOptions(hook, { phase, state, statePath, config: cfg }, staticOptions, stageId, phase)
       : [];

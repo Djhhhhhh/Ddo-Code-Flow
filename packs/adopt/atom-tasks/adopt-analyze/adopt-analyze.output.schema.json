@@ -1,0 +1,36 @@
+{
+  "description": "adopt-analysis.md — 外部目标只读探测结论、流程拆分设计与沙盒隔离边界",
+  "outputFormat": "markdown",
+  "document": {
+    "title": "{{ 接管目标 }} 外部接管分析",
+    "titleFormat": "占位符"
+  },
+  "sections": [
+    {
+      "heading": "接管目标与只读探测结论",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "记录目标形态（skill/project/sop）、只读路径、核心能力、外部依赖与风险点"
+    },
+    {
+      "heading": "流程拆分与复用设计",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "逐阶段说明草稿 workflow 拓扑、自定义草稿任务与复用的内置核心任务，以及关键人工确认点"
+    },
+    {
+      "heading": "沙盒与只读隔离边界",
+      "level": 2,
+      "required": true,
+      "format": "list",
+      "description": "明确外部只读路径、<runDir>/draft-pack/ 纯净清单与 <runDir>/sandbox/ 运行依赖隔离约定"
+    }
+  ],
+  "rules": [
+    "仅保留纯净终版，不写 revision、修订摘要、确认记录或末尾确认按钮菜单",
+    "草稿包路径必须位于 <runDir>/draft-pack/ 且不含 .venv、node_modules 或逃逸软链"
+  ],
+  "example": "# 外部目标接管分析\n\n## 接管目标与只读探测结论\n- **目标形态**：skill（只读路径：`/path/to/external-skill`）\n- **核心能力**：脚本化生成 2D 动效短视频，依赖局部 Python 与 FFmpeg。\n\n## 流程拆分与复用设计\n- **草稿 Pack**：`external-trial`（工作流 `external-trial`）\n- **阶段链**：`env-probe` → `scene-draft`（含人工确认门）→ `render-video` → `reporting`（复用内置核心任务）\n\n## 沙盒与只读隔离边界\n- **只读保护**：`/path/to/external-skill` 与 `skillRoot` 全程只读。\n- **运行隔离**：Python 虚拟环境统一落 `<runDir>/sandbox/.venv`，`<runDir>/draft-pack/` 仅保留纯文本 Pack 定义。"
+}

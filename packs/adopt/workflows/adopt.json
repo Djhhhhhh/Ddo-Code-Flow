@@ -1,0 +1,35 @@
+{
+  "name": "adopt",
+  "version": "1.0.0",
+  "description": "外部项目/Skill/SOP 快速接管引导链：adopt-analyze（只读探测拆分 + stage splice 缝合进主流程实践）→ adopt-promote（done 前转正或自动清零 tmp；推荐搭配 --ephemeral 启动）",
+  "overlayTasksDir": "draft-pack/atom-tasks",
+  "startup": {
+    "question": "本次要接管的外部目标属于哪种形态？",
+    "multiSelect": false,
+    "options": [
+      {
+        "name": "skill",
+        "desc": "外部 Skill（含 SKILL.md、references 与外部脚本工具链）"
+      },
+      {
+        "name": "project",
+        "desc": "陌生代码仓库 / 工具项目"
+      },
+      {
+        "name": "sop",
+        "desc": "外部流程规范 / SOP 文档"
+      }
+    ],
+    "mapToConfig": "adopt-analyze.targetType"
+  },
+  "stages": [
+    {
+      "task": "adopt-analyze",
+      "dependOn": []
+    },
+    {
+      "task": "adopt-promote",
+      "dependOn": ["adopt-analyze"]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "adopt",
+  "version": "0.1.0",
+  "description": "实验孵化包：外部项目 / 外部 Skill / 外部 SOP 快速接管引导流（只读探测拆分 + stage splice 主流程动态缝合 + done 前转正或零残留清理）",
+  "minEngineVersion": "2.3.0",
+  "workflowsDir": "workflows",
+  "tasksDir": "atom-tasks",
+  "workflows": ["adopt"],
+  "atomTasks": ["adopt-analyze", "adopt-promote"]
+}

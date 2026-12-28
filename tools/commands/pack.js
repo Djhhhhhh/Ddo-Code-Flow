@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const sources = require('../lib/sources');
+const registry = require('../lib/index-registry');
 const { NAME_RE, UsageError } = require('../lib/cli-helpers');
 
 function listDirWorkflows(dir) {
@@ -38,7 +39,7 @@ function removeEntry(dest) {
   }
 }
 
-function installEntry(srcDir, destDir, forceCopy) {
+function installEntry(srcDir, destDir, forceCopy, dereference = false) {
   fs.mkdirSync(path.dirname(destDir), { recursive: true });
   removeEntry(destDir);
   if (!forceCopy) {
@@ -47,8 +48,32 @@ function installEntry(srcDir, destDir, forceCopy) {
       return 'symlink';
     } catch { /* 无符号链接权限时回退拷贝 */ }
   }
-  fs.cpSync(srcDir, destDir, { recursive: true });
+  fs.cpSync(srcDir, destDir, { recursive: true, ...(dereference ? { dereference: true } : {}) });
   return 'copy';
+}
+
+function realpathNative(p) {
+  return typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native(p) : fs.realpathSync(p);
+}
+
+function isSameOrChild(parent, child) {
+  const rel = path.relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/** 判断源目录是否位于临时运行目录（~/.ddo/tmp/）内：联合 path.resolve 与 realpathSync.native 防软链与大小写假阴性。 */
+function isInsideTmpRuns(srcDir) {
+  const tmpRoot = path.resolve(registry.tmpRunsHome());
+  const resolvedSrc = path.resolve(srcDir);
+  if (isSameOrChild(tmpRoot, resolvedSrc)) return true;
+  if (entryExists(tmpRoot) && entryExists(resolvedSrc)) {
+    try {
+      const realTmp = realpathNative(tmpRoot);
+      const realSrc = realpathNative(resolvedSrc);
+      if (isSameOrChild(realTmp, realSrc)) return true;
+    } catch { /* ignore realpath failure */ }
+  }
+  return false;
 }
 
 function entryExists(p) {
@@ -63,16 +88,12 @@ function entryExists(p) {
 function isSameOrNested(a, b) {
   const ra = path.resolve(a);
   const rb = path.resolve(b);
-  const sameOrChild = (p1, p2) => {
-    const rel = path.relative(p1, p2);
-    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-  };
-  if (sameOrChild(ra, rb) || sameOrChild(rb, ra)) return true;
+  if (isSameOrChild(ra, rb) || isSameOrChild(rb, ra)) return true;
   if (entryExists(ra) && entryExists(rb)) {
     try {
-      const realA = fs.realpathSync(ra);
-      const realB = fs.realpathSync(rb);
-      if (sameOrChild(realA, realB) || sameOrChild(realB, realA)) return true;
+      const realA = realpathNative(ra);
+      const realB = realpathNative(rb);
+      if (isSameOrChild(realA, realB) || isSameOrChild(realB, realA)) return true;
     } catch { /* 悬空软链等情况跳过 realpath */ }
   }
   return false;
@@ -166,7 +187,12 @@ function packInstall(f, extraArgs) {
   }
   checkIncomingConflicts(info, workflows, tasks);
 
-  const mode = installEntry(srcDir, targetDir, f.copy === true);
+  const inTmp = isInsideTmpRuns(srcDir);
+  const forcedCopy = inTmp;
+  if (forcedCopy) {
+    process.stderr.write(`[pack install] 检测到源目录位于临时运行目录内，已自动切换为物理拷贝防软链死链: ${srcDir}\n`);
+  }
+  const mode = installEntry(srcDir, targetDir, f.copy === true || forcedCopy, forcedCopy);
   return {
     installed: true,
     name: info.name,
@@ -175,6 +201,7 @@ function packInstall(f, extraArgs) {
     sourceDir: srcDir,
     targetDir,
     mode,
+    ...(forcedCopy ? { forcedCopy: true } : {}),
     workflows,
     tasks,
   };

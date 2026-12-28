@@ -7,7 +7,7 @@ const { readState, writeState, assertState, withStateLock } = require('../lib/st
 const { buildGate } = require('../lib/workflow');
 const { openGates, presentPayload, applyPolicy } = require('../lib/gate');
 const journal = require('../lib/journal');
-const { UsageError, nowIso, tasksDirFor } = require('../lib/cli-helpers');
+const { UsageError, nowIso, tasksDirFor, overlayTasksDirFor } = require('../lib/cli-helpers');
 const { runNext } = require('./flow');
 
 function gatePresent(f) {
@@ -17,7 +17,8 @@ function gatePresent(f) {
     assertState(state);
     if (!state.currentStage.length) throw new Error('无待呈现的确认门（run 已结束或未启动）');
     const tasksDir = tasksDirFor(f, state);
-    const gates = openGates(state, statePath, tasksDir);
+    const overlayTasksDir = overlayTasksDirFor(f, state);
+    const gates = openGates(state, statePath, tasksDir, overlayTasksDir);
     if (!gates.length) {
       process.stderr.write('[无开门] 当前位置没有等待决议的确认门（用 status 查看位置）\n');
       process.exitCode = 1;
@@ -26,7 +27,7 @@ function gatePresent(f) {
     const now = nowIso();
     const presented = [];
     for (const g of gates) {
-      const gate = state.stages[g.stage].gate || buildGate(state.stages, g.stage, g.phase, tasksDir, now);
+      const gate = state.stages[g.stage].gate || buildGate(state.stages, g.stage, g.phase, tasksDir, now, overlayTasksDir);
       state.stages[g.stage] = { ...state.stages[g.stage], gate: { ...gate, presentedAt: now } };
       presented.push(g.stage);
     }
@@ -49,7 +50,8 @@ function gateInteract(f) {
     assertState(state);
     if (!f.option) throw new UsageError('gate interact: 缺少必填参数 --option（in-phase 选项名，用 --help 查看用法）');
     const tasksDir = tasksDirFor(f, state);
-    const gates = openGates(state, statePath, tasksDir);
+    const overlayTasksDir = overlayTasksDirFor(f, state);
+    const gates = openGates(state, statePath, tasksDir, overlayTasksDir);
     if (!gates.length) throw new Error('无开着的确认门可记录交互（用 status 查看位置）');
     const targets = f.stage ? gates.filter((g) => g.stage === f.stage) : gates;
     if (f.stage && !targets.length) {
@@ -90,6 +92,7 @@ function gateAuto(f) {
     assertState(state);
     if (!state.currentStage.length) throw new Error('无待处理的确认门（run 已结束或未启动）');
     const tasksDir = tasksDirFor(f, state);
+    const overlayTasksDir = overlayTasksDirFor(f, state);
     const policyPath = f.policy || process.env.DDO_GATE_AUTO_POLICY;
     if (!policyPath) {
       throw new UsageError('gate auto: 缺少 --policy（或环境变量 DDO_GATE_AUTO_POLICY）——策略文件是自动决议的唯一应答来源');
@@ -100,7 +103,7 @@ function gateAuto(f) {
     } catch (e) {
       throw new Error(`gate auto: 策略文件不可读或非法 JSON（${policyPath}）: ${e.message}`);
     }
-    const gates = openGates(state, statePath, tasksDir);
+    const gates = openGates(state, statePath, tasksDir, overlayTasksDir);
     if (!gates.length) {
       process.stderr.write('[无开门] 当前位置没有等待决议的确认门（用 status 查看位置）\n');
       process.exitCode = 1;
@@ -112,7 +115,7 @@ function gateAuto(f) {
     const nowP = nowIso();
     const presented = [];
     for (const { gate: g } of picks) {
-      const gate = state.stages[g.stage].gate || buildGate(state.stages, g.stage, g.phase, tasksDir, nowP);
+      const gate = state.stages[g.stage].gate || buildGate(state.stages, g.stage, g.phase, tasksDir, nowP, overlayTasksDir);
       state.stages[g.stage] = { ...state.stages[g.stage], gate: { ...gate, presentedAt: nowP } };
       presented.push(g.stage);
     }

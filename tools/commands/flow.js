@@ -7,11 +7,12 @@ const { readState, writeState, assertState, withStateLock } = require('../lib/st
 const registry = require('../lib/index-registry');
 const { assemble, mergeConfig } = require('../lib/assemble');
 const { openGates, renderGateOptions, isPresentationValid } = require('../lib/gate');
+const { unspliceStages } = require('../lib/workflow');
 const journal = require('../lib/journal');
 const { executeValidate } = require('../lib/flow-validate');
 const { executeNext } = require('../lib/flow-next');
 const {
-  nowIso, artifactPath, nextDelDir, tasksDirFor,
+  nowIso, artifactPath, nextDelDir, moveToDel, tasksDirFor, overlayTasksDirFor,
   stageOutputFiles, stageOutputDirs, rollbackResetSet, phaseContext,
 } = require('../lib/cli-helpers');
 
@@ -48,9 +49,10 @@ function runRollback(f) {
       throw new Error(`stage ${target} 为 pending，无可回滚内容`);
     }
     const tasksDir = tasksDirFor(f, state);
+    const overlayTasksDir = overlayTasksDirFor(f, state);
     const reset = rollbackResetSet(state.stages, target, state.currentStage);
 
-    const targetGate = openGates(state, statePath, tasksDir).find((g) => g.stage === target);
+    const targetGate = openGates(state, statePath, tasksDir, overlayTasksDir).find((g) => g.stage === target);
     if (targetGate && !isPresentationValid(state.stages[target].gate).valid) {
       process.stderr.write(
         `[呈现未更新] ${target}:${targetGate.phase} 的门选项未向用户呈现，或在上次相位内交互后未重新呈现\n` +
@@ -62,30 +64,24 @@ function runRollback(f) {
 
     const runDir = (state.dirs && state.dirs.runDir) || path.dirname(statePath);
     const delDir = nextDelDir(runDir);
-    const archived = [];
+    // 先卸载并归档动态缝合节点（防止宿主锚点先将 draft-pack/ 移入 _del/ 导致 overlayTasksDir 消失）
+    const unspliced = unspliceStages(state, reset, { runDir, delDir, tasksDir, overlayTasksDir });
+    const archived = [...unspliced.archived];
     for (const s of reset) {
-      for (const file of stageOutputFiles(tasksDir, s)) {
+      for (const file of stageOutputFiles(tasksDir, s, overlayTasksDir)) {
         const src = artifactPath(runDir, file);
-        if (fs.existsSync(src)) {
-          fs.mkdirSync(delDir, { recursive: true });
-          fs.renameSync(src, path.join(delDir, path.basename(file)));
-          archived.push(file);
-        }
+        if (moveToDel(src, file, delDir, s)) archived.push(file);
       }
-      for (const dir of stageOutputDirs(tasksDir, s)) {
+      for (const dir of stageOutputDirs(tasksDir, s, overlayTasksDir)) {
         const src = artifactPath(runDir, dir);
-        if (fs.existsSync(src)) {
-          fs.mkdirSync(delDir, { recursive: true });
-          fs.renameSync(src, path.join(delDir, path.basename(dir)));
-          archived.push(`${dir}/`);
-        }
+        if (moveToDel(src, dir, delDir, s)) archived.push(`${dir}/`);
       }
     }
 
     const rolledBack = [];
     const pathReset = [];
     const clearedGates = [];
-    const clearedArtifacts = [];
+    const clearedArtifacts = [...unspliced.clearedArtifacts];
     for (const s of reset) {
       const from = state.stages[s].status;
       state.stages[s] = { ...state.stages[s], status: 'pending', at: nowIso() };
@@ -102,14 +98,27 @@ function runRollback(f) {
     }
     if (state.artifacts && !Object.keys(state.artifacts).length) delete state.artifacts;
     state.currentStage = [`${target}:01`];
+    assertState(state);
     writeState(statePath, state);
+    const rbAt = nowIso();
+    if (unspliced.removed.length) {
+      journal.appendAudit(runDir, {
+        event: 'stages-unspliced',
+        command: 'rollback',
+        stage: target,
+        at: rbAt,
+        detail: `removed=${unspliced.removed.join(',')}｜restored=${unspliced.restoredBefore.join(',')}`,
+      });
+    }
     journal.appendAudit(runDir, {
-      event: 'rollback', command: 'rollback', stage: target, at: nowIso(),
+      event: 'rollback', command: 'rollback', stage: target, at: rbAt,
       ...(f.reason ? { note: f.reason } : {}),
     });
     if (f.reason) process.stderr.write(`[rollback] reason: ${f.reason}\n`);
     return {
       rolledBack, pathReset,
+      ...(unspliced.removed.length ? { unspliced: unspliced.removed } : {}),
+      ...(unspliced.restoredBefore.length ? { restoredBefore: unspliced.restoredBefore } : {}),
       ...(clearedGates.length ? { clearedGates } : {}),
       ...(clearedArtifacts.length ? { clearedArtifacts } : {}),
       ...(archived.length ? { archivedTo: `_del/${path.basename(delDir)}`, archived } : {}),

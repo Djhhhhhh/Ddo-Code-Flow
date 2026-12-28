@@ -11,6 +11,7 @@
 const WRITER_ALLOWLIST = {
   'run start':      ['*create*'],                                  // 全量创建（A/B/C/E 空骨架）
   'next':           ['currentStage', 'stages', 'artifacts'],
+  'stage splice':   ['stages', 'atomTasks'],                       // 动态 DAG 缝合 + 补填新节点默认旋钮
   'gate present':   ['stages.*.gate.presentedAt', 'stages.*.gate'],// 隐式门物化限 gate 整对象
   'gate auto':      ['stages.*.gate.presentedAt', 'stages.*.gate.lastInteractedAt', 'currentStage', 'stages', 'artifacts'],
   'gate interact':  ['stages.*.gate.lastInteractedAt'],

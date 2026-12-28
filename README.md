@@ -65,7 +65,7 @@ agent   （依次推进 plan、coding、reporting，确认后归档并安全清�
 - **`test`**（独立分层测试链）：`test-scope → test-design → [unit / api / e2e 按需并行] → reporting`（可单跑或作为 `coding` 子流程下沉）
 - **`delivery`**（独立 Git 交付链）：`git-delivery`（按仓库模板推送、建 PR/MR 与可选清理 worktree）
 
-**生态扩展**：无需修改只读 `skillRoot`，即可通过 `pack install` 挂载孵化/领域包（如大型任务拆解包 `packs/tasking/`、通用自媒体多平台内容生产包 `packs/media/`），或在 `~/.ddo/{workflows,atom-tasks}` 放置个人流程与任务（同名冲突 fail-fast）；启动快选偏好可保存在 `~/.ddo/preferences.json`。
+**生态扩展**：无需修改只读 `skillRoot`，即可通过 `pack install` 挂载孵化/领域包（如大型任务拆解包 `packs/tasking/`、外部项目/Skill 快速接管包 `packs/adopt/`、通用自媒体多平台内容生产包 `packs/media/`），或在 `~/.ddo/{workflows,atom-tasks}` 放置个人流程与任务（同名冲突 fail-fast）；启动快选偏好可保存在 `~/.ddo/preferences.json`。
 
 ## 执行架构
 
@@ -80,15 +80,16 @@ agent   （依次推进 plan、coding、reporting，确认后归档并安全清�
 日常使用由 [SKILL.md](SKILL.md) 驱动，无需手记命令；以下为调试与维护速查（完整参数运行 `node "<skillRoot>/tools/cli.js" --help`）。
 
 <details>
-<summary>展开查看完整 CLI 命令清单（22 个命令）</summary>
+<summary>展开查看完整 CLI 命令清单（23 个命令）</summary>
 
 | 命令 | 作用 |
 |---|---|
 | `guide` | 返回运行清单、完整启动问题、选项和参数映射 |
-| `run start` | 按预设创建 state 并注册运行；支持 `--worktree` 原生隔离与 `--ephemeral` 临时存储 |
+| `run start` | 按预设创建 state 并注册运行；支持 `--worktree` 原生隔离、`--ephemeral` 临时存储与 `--overlay-tasks-dir` 运行级任务源 |
 | `exec` | 返回当前相位的组装指令（裸文本，渐进式加载） |
 | `validate` | 按任务产出契约执行硬校验与启发式提醒 |
 | `next` | 推进全部当前位置并按 DAG 激活后继阶段 |
+| `stage splice` | 将草稿 Pack 工作流动态缝合进主流程指定锚点间（回滚命中注入锚点自动卸载） |
 | `subflow start` / `subflow close` | 创建 / 收口嵌套子流程（最多三层） |
 | `gate present` / `gate interact` / `gate auto` | 呈现审核选项 / 记录相位内交互 / 策略驱动自动门决议 |
 | `rollback` | 重置指定阶段，旧产物归档至 `_del/rollback-<n>/` |

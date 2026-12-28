@@ -1,0 +1,45 @@
+{
+  "name": "adopt-promote",
+  "version": "1.0.0",
+  "category": "optional",
+  "desc": "接管实践收尾前的人工转正决策门：转正持久化为标准 Workflow Pack 或放弃并零残留收口",
+  "positioning": "负责在接管实践全部动态阶段完成后汇总本次体验与 <runDir>/draft-pack/ 清单，在人工确认门等待用户决定转正持久化（pack install 物理拷贝至 ~/.ddo/packs/<name>/）或放弃收口（不安装 Pack，临时模式随 run finish 自动清空 tmp）；不修改外部目标，不擅自安装或删除 Pack",
+  "phases": [
+    {
+      "id": "01",
+      "summary": "done 前转正决策门（转正并收口 / 放弃并清理 / 提问 / 回滚重拆）",
+      "type": "human",
+      "gate": {
+        "options": [
+          {
+            "name": "转正并收口",
+            "desc": "将 <runDir>/draft-pack 物理拷贝安装至 ~/.ddo/packs/<name>/，随后推进并结束本次 run",
+            "action": "next --decision 转正并收口"
+          },
+          {
+            "name": "放弃并清理",
+            "desc": "不安装草稿包，直接推进并收口（临时模式下由 run finish 自动清空 tmp 零残留；非临时模式正常归档保留）",
+            "action": "next --decision 放弃并清理"
+          },
+          {
+            "name": "提问",
+            "desc": "只读答疑，不安装 Pack 也不改变当前状态",
+            "action": "in-phase"
+          },
+          {
+            "name": "回滚重拆",
+            "desc": "回滚至 adopt-analyze，自动卸载全部动态阶段并重新探测拆分",
+            "action": "rollback --stage adopt-analyze"
+          }
+        ]
+      }
+    }
+  ],
+  "defaults": {
+    "extra_ctx": "",
+    "rules": [
+      "未经用户明确选择「转正并收口」，严禁调用 pack install 安装草稿包",
+      "转正时仅安装纯净的 <runDir>/draft-pack（自动/显式物理拷贝），绝不拷贝 <runDir>/sandbox/ 中的临时依赖"
+    ]
+  }
+}

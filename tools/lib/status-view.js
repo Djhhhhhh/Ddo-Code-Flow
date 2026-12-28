@@ -6,17 +6,17 @@ const path = require('node:path');
 const { readState, assertState } = require('./state');
 const { phaseType } = require('./workflow');
 const { openGates, fillState } = require('./gate');
-const { stageIdOf, phaseOf, tasksDirFor } = require('./cli-helpers');
+const { stageIdOf, phaseOf, tasksDirFor, overlayTasksDirFor } = require('./cli-helpers');
 
 /** 状态细节视图（status 与 resume --run-id 共用）：位置 + gateOptions + availableCommands。 */
-function statusView(state, statePath, tasksDir) {
+function statusView(state, statePath, tasksDir, overlayTasksDir) {
   const positions = state.currentStage.map((entry) => {
     const stage = stageIdOf(entry);
     const phase = phaseOf(entry);
     const gate = state.stages[stage] && state.stages[stage].gate;
     return {
       stage, phase,
-      phaseType: phaseType(tasksDir, stage, phase),
+      phaseType: phaseType(tasksDir, stage, phase, overlayTasksDir),
       status: state.stages[stage].status,
       ...(gate ? { gate } : {}),
     };
@@ -27,7 +27,7 @@ function statusView(state, statePath, tasksDir) {
   if (!state.currentStage.length) {
     availableCommands.push({ cmd: `run finish --state ${statePath} --status done`, desc: '全部阶段完成，收束本次 run' });
   } else {
-    const openList = openGates(state, statePath, tasksDir);
+    const openList = openGates(state, statePath, tasksDir, overlayTasksDir);
     for (const p of positions) {
       const openGate = openList.find((g) => g.stage === p.stage && g.phase === p.phase);
       if (openGate) {
@@ -97,13 +97,13 @@ function tryLoadState(statePath) {
 }
 
 /** 概要位置（列清单用）：相位类型读取失败时省略，不阻断发现。 */
-function summaryPosition(state, tasksDir, entry) {
+function summaryPosition(state, tasksDir, entry, overlayTasksDir) {
   const stage = stageIdOf(entry);
   const phase = phaseOf(entry);
   const gate = state.stages[stage] && state.stages[stage].gate;
   let type;
   try {
-    type = phaseType(tasksDir, stage, phase);
+    type = phaseType(tasksDir, stage, phase, overlayTasksDir);
   } catch {
     type = null;
   }
@@ -113,12 +113,14 @@ function summaryPosition(state, tasksDir, entry) {
 /** 概要行（列清单用）：元数据 + 标题 + 位置概要 + 待收束提示。 */
 function resumeRow(f, runId, entry, state) {
   const meta = runMeta(state, entry.statePath);
+  const tasksDir = tasksDirFor(f, state);
+  const overlayTasksDir = overlayTasksDirFor(f, state);
   return {
     runId,
     title: state.title,
     ...(meta.projectRoot ? { projectRoot: meta.projectRoot, type: meta.type } : {}),
     startedAt: state.startedAt,
-    currentStage: state.currentStage.map((e) => summaryPosition(state, tasksDirFor(f, state), e)),
+    currentStage: state.currentStage.map((e) => summaryPosition(state, tasksDir, e, overlayTasksDir)),
     ...(state.currentStage.length ? {} : { completable: true, note: '全部相位完成，待收束（run finish --status done）' }),
   };
 }
