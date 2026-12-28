@@ -314,3 +314,56 @@ test('exec plan / working / review / reporting / test-*：松耦合回退、Prof
     cleanup(sb);
   }
 });
+
+test('exec research：相位 01 完整注入双宿主图解与 8 项硬约束；相位 02 轻量探测 HTML 不灌正文', () => {
+  const sb = sandbox();
+  try {
+    // 1. Phase 01：验证双宿主落盘策略与全部 8 项硬约束锚点
+    writeState(sb, {
+      title: '可视化架构调研',
+      currentStage: ['research:01'],
+      stages: { research: { status: 'running', dependOn: [], at: 'x' } },
+    });
+    const r01 = cli(['exec', '--state', sb.statePath, '--task', 'research', '--phase', '01'], sb);
+    assert.equal(r01.status, 0, r01.stderr);
+    for (const kw of [
+      'generative_ui',
+      'UserFacing=true',
+      'RequestFeedback=false',
+      'research-visual.html',
+      '单页非 Tab 纵览布局',
+      '免点击直出优先',
+      '极简去框化排版',
+      'Floating Tooltip',
+      '>= 12px',
+      'transform-box: fill-box',
+      '~200ms',
+      '(0,0)',
+    ]) {
+      assert.ok(r01.stdout.includes(kw), `research:01 缺少关键约束锚点: ${kw}`);
+    }
+
+    // 2. Phase 02（无 runDir/research-visual.html，模拟 Antigravity Artifact 落盘）：不报错并给出预览线索
+    writeState(sb, {
+      title: '可视化架构调研',
+      currentStage: ['research:02'],
+      stages: { research: { status: 'waiting-human', dependOn: [], at: 'x' } },
+    });
+    put(sb, 'research.md', '# 调研报告\n## 执行摘要\n- 结论\n');
+    const r02Agy = cli(['exec', '--state', sb.statePath, '--task', 'research', '--phase', '02'], sb);
+    assert.equal(r02Agy.status, 0, r02Agy.stderr);
+    assert.match(r02Agy.stdout, /Visual Diagram（预览线索）/);
+    assert.match(r02Agy.stdout, /file:\/\/\//);
+
+    // 3. Phase 02（存在 runDir/research-visual.html）：注入轻量路径与 file:// 链接，不灌入 HTML 正文
+    put(sb, 'research-visual.html', '<!DOCTYPE html><html><body>SECRET_VISUAL_HTML_BODY_DO_NOT_INJECT</body></html>');
+    const r02Local = cli(['exec', '--state', sb.statePath, '--task', 'research', '--phase', '02'], sb);
+    assert.equal(r02Local.status, 0, r02Local.stderr);
+    assert.match(r02Local.stdout, /Visual Diagram（已落盘）/);
+    assert.match(r02Local.stdout, /research-visual\.html/);
+    assert.match(r02Local.stdout, /file:\/\//);
+    assert.doesNotMatch(r02Local.stdout, /SECRET_VISUAL_HTML_BODY_DO_NOT_INJECT/);
+  } finally {
+    cleanup(sb);
+  }
+});

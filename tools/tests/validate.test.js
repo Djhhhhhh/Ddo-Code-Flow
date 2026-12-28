@@ -188,14 +188,47 @@ test('validate plan：单文件直过 + 代码内 plans/xxx.md 不误报 + 仅�
   }
 });
 
-test('validate research：4 必填节校验（通过 / 缺来源清单被拦）', () => {
+test('validate research：4 必填节校验 + 双宿主兼容 HTML 分层校验（缺失放行 / 为空硬拦 / 反模式仅 warning）', () => {
   const sb = sandbox();
   try {
     writeState(sb, { currentStage: ['research:01'], stages: { research: { status: 'running', dependOn: [], at: 'x' } } });
+    // 1. 仅存在合规 research.md（兼容 Antigravity 落盘到 Artifact 目录）→ exit 0 且无 warning
     fs.writeFileSync(path.join(sb.runDir, 'research.md'), RESEARCH_OK);
     const ok = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);
     assert.equal(ok.status, 0, ok.stderr);
+    assert.deepEqual(JSON.parse(ok.stdout), { validated: true });
 
+    // 2. 同时存在合法非空 research-visual.html → exit 0 且无 warning
+    const visualPath = path.join(sb.runDir, 'research-visual.html');
+    fs.writeFileSync(visualPath, '<!DOCTYPE html><html lang="zh-CN"><body><main><svg></svg></main></body></html>');
+    const okHtml = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);
+    assert.equal(okHtml.status, 0, okHtml.stderr);
+    assert.deepEqual(JSON.parse(okHtml.stdout), { validated: true });
+
+    // 3. 存在空 research-visual.html → 硬拦 exit 1
+    fs.writeFileSync(visualPath, '   \n\t  ');
+    const badEmptyHtml = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);
+    assert.equal(badEmptyHtml.status, 1);
+    assert.ok(JSON.parse(badEmptyHtml.stdout).errors.some((e) => e.includes('research-visual.html 为空')));
+
+    // 4. HTML 命中高信噪比反模式（role="tablist" / aria-modal="true"）→ 仅 warning（exit 0 + stderr [校验提示]）
+    fs.writeFileSync(visualPath, '<!DOCTYPE html><html><body><div role="tablist"></div><div role="dialog" aria-modal="true"></div></body></html>');
+    const warnHtml = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);
+    assert.equal(warnHtml.status, 0, warnHtml.stderr);
+    const warnOut = JSON.parse(warnHtml.stdout);
+    assert.equal(warnOut.validated, true);
+    assert.ok(warnOut.warnings.some((w) => w.includes('tablist')));
+    assert.ok(warnOut.warnings.some((w) => w.includes('dialog') || w.includes('aria-modal')));
+    assert.match(warnHtml.stderr, /\[校验提示\]/);
+
+    // 5. research.md 代码外未替换占位符 → 仅 warning（exit 0）
+    fs.rmSync(visualPath);
+    fs.writeFileSync(path.join(sb.runDir, 'research.md'), `${RESEARCH_OK}\n补充说明 {{ 待替换项 }}\n`);
+    const warnMd = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);
+    assert.equal(warnMd.status, 0, warnMd.stderr);
+    assert.ok(JSON.parse(warnMd.stdout).warnings.some((w) => w.includes('未替换占位符')));
+
+    // 6. 缺必填来源清单节 → 硬拦 exit 1
     const noSources = RESEARCH_OK.split('## 五、信息来源与置信度清单')[0];
     fs.writeFileSync(path.join(sb.runDir, 'research.md'), noSources);
     const bad = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);

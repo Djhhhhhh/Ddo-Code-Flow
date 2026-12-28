@@ -1,13 +1,15 @@
 'use strict';
-// research 的 ctx 引擎（松耦合：注入 workdir + 存在的 spec.md / requirement.md，兜底 state.title）。
+// research 的 ctx 引擎（松耦合：注入 workdir + 存在的 spec.md / requirement.md，兜底 state.title；
+// phase 02 轻量探测 <runDir>/research-visual.html 并提供预览线索，不注入 HTML 原文）。
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { resolveWorkdir } = require('../../tools/lib/workdir');
 
 module.exports = {
   assemble({ phase, state, statePath, sections }) {
-    const runDir = path.dirname(statePath);
+    const runDir = (state && state.dirs && state.dirs.runDir) || path.dirname(statePath);
     const ctxParts = [resolveWorkdir(state, statePath).ctx];
 
     const pushOptional = (title, file) => {
@@ -31,6 +33,23 @@ module.exports = {
         throw new Error(`必需上下文缺失: ${resPath}`);
       }
       ctxParts.push(`## Context: Research Report（待审阅）\n\n${fs.readFileSync(resPath, 'utf8').trim()}`);
+
+      const visualPath = path.join(runDir, 'research-visual.html');
+      if (fs.existsSync(visualPath) && fs.statSync(visualPath).isFile()) {
+        const size = fs.statSync(visualPath).size;
+        const href = pathToFileURL(path.resolve(visualPath)).href;
+        ctxParts.push([
+          '## Context: Visual Diagram（已落盘）',
+          `- 文件：\`research-visual.html\`（${size} bytes）`,
+          `- 路径：\`${visualPath}\``,
+          `- 预览链接：${href}`,
+        ].join('\n'));
+      } else {
+        ctxParts.push([
+          '## Context: Visual Diagram（预览线索）',
+          '- `<runDir>/research-visual.html` 未落盘：若为 Antigravity 宿主，请在审阅门同步提供已写入当前会话 Artifact 目录（`UserFacing=true`、`RequestFeedback=false`）的可点击 `file:///` 预览链接；若为非 Antigravity 宿主，请确认已落盘至 `<runDir>/research-visual.html`。',
+        ].join('\n'));
+      }
     }
 
     const parts = [];

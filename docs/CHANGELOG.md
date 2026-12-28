@@ -2,6 +2,10 @@
 
 按版本记录用户与维护者可感知的重要能力、破坏性变更与关键修复（仅记版本级要点，实现细节见 Git 历史与 PR）。格式遵循 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)。
 
+## [Unreleased]
+
+- **新增**：内置 `research` 原子任务新增额外独立可预览交互式图解 HTML 产物能力（Antigravity 宿主遵循 `generative_ui` 写入会话 Artifact 目录并在 `research:02` 审阅门提供 `file:///` 预览链接；非 Antigravity 宿主落盘至 `<runDir>/research-visual.html`），完整内置 8 项图解硬约束与「补充调研」同步更新闭环，并新增双宿主兼容的分层校验钩子（`atom-tasks/research/validate.js`）。
+
 ## [2.3.0] - 2026-12-12
 
 - **破坏性变更**：内置工作流收口为 4 条正交预设（`basic`、`general`、`test`、`delivery`），内置原子任务精简重构为 14 个 GA 核心任务；实验孵化能力迁入 `packs/`（如 `packs/tasking/`）。
