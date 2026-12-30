@@ -221,6 +221,25 @@ test('validate research：4 必填节校验 + 双宿主兼容 HTML 分层校验�
     assert.ok(warnOut.warnings.some((w) => w.includes('dialog') || w.includes('aria-modal')));
     assert.match(warnHtml.stderr, /\[校验提示\]/);
 
+    // 4b. HTML 裸用未定义语义 CSS 变量 → warning（防脱离宿主白屏）；内嵌 :root 定义或 var(--xxx, fallback) 或 setProperty → 无 warning
+    fs.writeFileSync(visualPath, '<!DOCTYPE html><html><body class="bg-[var(--background)] text-[var(--foreground)]"><svg><circle stroke="var(--primary)"/></svg></body></html>');
+    const warnBareVars = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);
+    assert.equal(warnBareVars.status, 0, warnBareVars.stderr);
+    const bareOut = JSON.parse(warnBareVars.stdout);
+    assert.equal(bareOut.validated, true);
+    assert.ok(bareOut.warnings.some((w) => w.includes('--background') && w.includes('prefers-color-scheme')));
+    assert.match(warnBareVars.stderr, /\[校验提示\]/);
+
+    fs.writeFileSync(visualPath, '<!DOCTYPE html><html><head><style>:root{--background:#f8fafc;--foreground:#0f172a;}</style></head><body class="bg-[var(--background)] text-[var(--foreground)]"><svg><circle stroke="var(--primary, #2563eb)"/></svg></body></html>');
+    const okThemedHtml = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);
+    assert.equal(okThemedHtml.status, 0, okThemedHtml.stderr);
+    assert.deepEqual(JSON.parse(okThemedHtml.stdout), { validated: true });
+
+    fs.writeFileSync(visualPath, '<!DOCTYPE html><html><body class="bg-[var(--background)]"><script>document.documentElement.style.setProperty("--background","#0b1120");</script></body></html>');
+    const okRuntimeFallback = cli(['validate', '--state', sb.statePath, '--task', 'research'], sb);
+    assert.equal(okRuntimeFallback.status, 0, okRuntimeFallback.stderr);
+    assert.deepEqual(JSON.parse(okRuntimeFallback.stdout), { validated: true });
+
     // 5. research.md 代码外未替换占位符 → 仅 warning（exit 0）
     fs.rmSync(visualPath);
     fs.writeFileSync(path.join(sb.runDir, 'research.md'), `${RESEARCH_OK}\n补充说明 {{ 待替换项 }}\n`);

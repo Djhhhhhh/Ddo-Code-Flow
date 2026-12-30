@@ -336,6 +336,8 @@ test('exec research：相位 01 完整注入双宿主图解与 8 项硬约束；
       '极简去框化排版',
       'Floating Tooltip',
       '>= 12px',
+      'prefers-color-scheme',
+      '防脱离宿主白屏',
       'transform-box: fill-box',
       '~200ms',
       '(0,0)',

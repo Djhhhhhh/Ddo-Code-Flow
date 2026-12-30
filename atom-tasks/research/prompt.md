@@ -29,7 +29,9 @@
      - ③ **极简去框化排版**：文字非必要绝对不要用方框/灰底盒子/重边框卡片套住，优先采用开放式留白、极细水平分割线、左侧彩色细竖线与圆点引导组织层级；主架构/链路图采用无框线圆形图标节点 + 动态流动连线 + 极简短标签；
      - ④ **以图代文主视觉**：禁止在页面主视觉堆砌大段文字，能用图讲清的用图（如全景动态流向图、同步平铺曲线对比、红绿灯状态列表、方案视觉对比条）；
      - ⑤ **纯悬停轻量浮标替代弹窗**：如需补充底层源码锚点等次要细节，禁止使用居中模态弹窗（Modal）与全屏遮罩，仅允许使用免点击的纯悬停轻量浮标（Floating Tooltip，就近浮出、自动避让视口边界、不遮挡全局视图）；
-     - ⑥ **主题与依赖基线**：遵循宿主语义 CSS 变量适配明暗主题，正文字号 `>= 12px`，仅使用允许的 Tailwind 依赖；
+     - ⑥ **主题与依赖基线（防脱离宿主白屏）**：正文字号 `>= 12px`，仅使用允许的 Tailwind 依赖；**严禁裸用无兜底的语义 CSS 变量**（否则在普通浏览器直接打开落盘 HTML 时，所有 `var(--background)` / `var(--foreground)` / `var(--primary)` 均会失效，导致纯白背景、SVG 线条与文字透明不可见）：
+       - 非 Antigravity 宿主落盘 `<runDir>/research-visual.html` 或导出归档至仓库目录时，必须在 `<style>` 中内嵌完整的高对比度明暗两套语义 CSS 变量（`:root` 浅色默认 + `@media (prefers-color-scheme: dark)` 暗色自动适配，覆盖页面用到的全部 `--background`/`--foreground`/`--muted-foreground`/`--card`/`--card-border`/`--border`/`--primary`/`--primary-foreground`/`--link`/`--success`/`--warning`/`--error`/`--chart-*`/`--code-foreground`），显式设置 `html, body` 背景与前景色，并推荐附轻量深/浅色切换按钮；
+       - Antigravity 宿主 Artifact 保持遵循 `generative_ui` 不在静态 `:root` 覆盖宿主变量，但须通过 `var(--token, <高对比度回退色>)` 或运行时无宿主检测脚本（仅当 `getComputedStyle(document.documentElement).getPropertyValue('--background').trim()` 为空时动态挂载独立明暗变量与切换按钮），保证日后拷出独立预览同样清晰；
      - ⑦ **叙事与可读性**：涉及新概念或架构扫盲时，按「从用户已知概念出发 → 循序渐进展开」组织，每个环境/方案须用大白话交代「为什么要这么做 + 为什么要这么设计」及组织横向对比，禁止首屏直接堆砌生僻术语；
      - ⑧ **交互稳定性**：SVG 圆形节点使用静止透明命中热区 + 原地光晕高亮（严禁对无 `transform-box: fill-box` 的节点做 `scale` 缩放造成位移闪动），浮标采用防抖延迟关闭（`~200ms`）且不先重置坐标到 `(0,0)`，杜绝悬停抖动。
 

@@ -6,6 +6,7 @@
 
 - **新增**：支持外部项目 / 外部 Skill / 外部 SOP 快速接管机制——核心引擎新增主流程动态 DAG 缝合命令 `stage splice`、运行级加性任务源 `dirs.overlayTasksDir`（支持 `--overlay-tasks-dir` 与工作流声明式预绑定，全链路透传且保持全源同名 fail-fast）、`rollback` 命中注入锚点自动卸载 `unspliceStages`（守恒 `I-E3` 并新增 `stages-spliced`/`stages-unspliced` 审计事件）以及 `pack install` 临时目录源强制物理拷贝防死链（`forcedCopy: true`）；同步在孵化层新增 `packs/adopt/` 标准 Workflow Pack（`adopt` 引导流 + `adopt-analyze` + `adopt-promote`），维持内置 4 工作流 + 14 核心任务基线不变。
 - **新增**：内置 `research` 原子任务新增额外独立可预览交互式图解 HTML 产物能力（Antigravity 宿主遵循 `generative_ui` 写入会话 Artifact 目录并在 `research:02` 审阅门提供 `file:///` 预览链接；非 Antigravity 宿主落盘至 `<runDir>/research-visual.html`），完整内置 8 项图解硬约束与「补充调研」同步更新闭环，并新增双宿主兼容的分层校验钩子（`atom-tasks/research/validate.js`）。
+- **修复**：加固 `research` 交互式图解 HTML 的独立浏览器明暗主题兜底契约（`atom-tasks/research/prompt.md`、`config.json` 与 `validate.js`）——明确禁止裸用无兜底语义 CSS 变量，独立落盘须内嵌 `:root` + `@media (prefers-color-scheme: dark)` 高对比度变量定义，Antigravity Artifact 须提供 `var(--token, fallback)` 或无宿主检测动态兜底，并在 `validate.js` 中对未定义裸语义 CSS 变量输出非阻断校验提示，防止脱离宿主在浏览器中直接打开时退化为纯白背景且 SVG/文字不可见。
 
 ## [2.3.0] - 2026-12-12
 
