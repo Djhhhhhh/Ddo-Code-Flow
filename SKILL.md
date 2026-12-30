@@ -9,7 +9,7 @@ description: |
 metadata:
   authors:
     - "djhhhhhh"
-  version: "2.3.0"
+  version: "2.3.1"
 ---
 
 # ddo-code-flow

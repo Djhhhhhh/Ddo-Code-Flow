@@ -2,7 +2,7 @@
 
 按版本记录用户与维护者可感知的重要能力、破坏性变更与关键修复（仅记版本级要点，实现细节见 Git 历史与 PR）。格式遵循 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)。
 
-## [Unreleased]
+## [2.3.1] - 2026-12-31
 
 - **新增**：支持外部项目 / 外部 Skill / 外部 SOP 快速接管机制——核心引擎新增主流程动态 DAG 缝合命令 `stage splice`、运行级加性任务源 `dirs.overlayTasksDir`（支持 `--overlay-tasks-dir` 与工作流声明式预绑定，全链路透传且保持全源同名 fail-fast）、`rollback` 命中注入锚点自动卸载 `unspliceStages`（守恒 `I-E3` 并新增 `stages-spliced`/`stages-unspliced` 审计事件）以及 `pack install` 临时目录源强制物理拷贝防死链（`forcedCopy: true`）；同步在孵化层新增 `packs/adopt/` 标准 Workflow Pack（`adopt` 引导流 + `adopt-analyze` + `adopt-promote`），维持内置 4 工作流 + 14 核心任务基线不变。
 - **新增**：内置 `research` 原子任务新增额外独立可预览交互式图解 HTML 产物能力（Antigravity 宿主遵循 `generative_ui` 写入会话 Artifact 目录并在 `research:02` 审阅门提供 `file:///` 预览链接；非 Antigravity 宿主落盘至 `<runDir>/research-visual.html`），完整内置 8 项图解硬约束与「补充调研」同步更新闭环，并新增双宿主兼容的分层校验钩子（`atom-tasks/research/validate.js`）。
